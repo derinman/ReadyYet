@@ -33,6 +33,10 @@
 | `READYYET_HOST` / `READYYET_PORT` | `127.0.0.1` / `8000` | 啟動位址 |
 | `READYYET_SKIP_BUILD` | 無 | 設為 `1` 時 `uv run serve` 不重新建置前端 |
 
+### Claim 次數限制
+
+為了防止有人猜 Claim code：同一個用戶端位址在 10 分鐘的固定時段內送出 10 個不存在的 Claim code 後，該時段剩下的時間裡，這個位址的所有 Claim 都回 429（`too_many_claims`），Claim 頁會顯示「嘗試太多次了」。只計算不存在的 code，所以很多 Customer 共用同一個位址（電信 NAT、市集 Wi-Fi）正常 Claim 時不會被擋。位址取自 Cloudflare 的 `CF-Connecting-IP` header（本機執行時改用連線來源位址；本機沒有 Cloudflare，這個 header 可被偽造），資料庫只存它的雜湊。次數存在 `claim_attempts` 資料表，所以在 D1 上也能用，不需要其他服務。
+
 前端開發時可另開 `cd frontend && npm run dev`，Vite 會把 `/api` 轉給執行中的 `uv run serve`。
 
 ## 專案結構（給開發者）
@@ -47,6 +51,7 @@ src/readyyet/
   deps.py        FastAPI dependency（get_store、get_clock：取得現在時間，測試可替換）
   ticket_rules.py Ticket 規則（純函式、無 I/O）：Market day、號碼分配、狀態轉換表
   auth.py        Vendor 登入、session cookie、CurrentVendor
+  claim_limit.py Claim 次數限制（見上方「Claim 次數限制」）
   routers/       每個功能一個 APIRouter，前綴 /api
   db/
     sql.py       所有 SQL 都在這裡（SQLite 與 D1 共用同一份）

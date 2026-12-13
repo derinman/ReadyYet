@@ -129,3 +129,13 @@ class Store:
 
     async def board_ticket(self, *, board_id: int, ticket_id: int) -> Row | None:
         return await self.db.fetch_one(sql.SELECT_BOARD_TICKET, (board_id, ticket_id))
+
+    async def claim_failures(self, *, key: str, window_start: str) -> int:
+        """Unknown Claim codes counted for this key in this window."""
+        row = await self.db.fetch_one(sql.SELECT_CLAIM_FAILURES, (key, window_start))
+        return 0 if row is None else row["count"]
+
+    async def record_claim_failure(self, *, key: str, window_start: str) -> None:
+        """Count one unknown Claim code, and drop counts of earlier windows."""
+        await self.db.execute(sql.RECORD_CLAIM_FAILURE, (key, window_start))
+        await self.db.execute(sql.DELETE_OLD_CLAIM_ATTEMPTS, (window_start,))

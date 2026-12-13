@@ -181,3 +181,15 @@ SELECT_BOARD_PINS = """
     WHERE t.board_id = ? AND t.state IN ('waiting', 'ready')
     ORDER BY v.id
 """
+
+# Claim limit (claim_limit.py): unknown Claim codes per client key per window.
+SELECT_CLAIM_FAILURES = """
+    SELECT count FROM claim_attempts WHERE key = ? AND window_start = ?
+"""
+
+RECORD_CLAIM_FAILURE = """
+    INSERT INTO claim_attempts (key, window_start, count) VALUES (?, ?, 1)
+    ON CONFLICT (key, window_start) DO UPDATE SET count = count + 1
+"""
+
+DELETE_OLD_CLAIM_ATTEMPTS = "DELETE FROM claim_attempts WHERE window_start < ?"
