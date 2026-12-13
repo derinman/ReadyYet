@@ -1,13 +1,10 @@
 """Vendor sign-in and sign-out."""
 
-from typing import Annotated
-
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, Field
 
 from readyyet.auth import CurrentVendor, authenticate, end_session, start_session
-from readyyet.db import Store
-from readyyet.deps import get_store
+from readyyet.deps import StoreDep
 from readyyet.errors import ApiError, error_responses
 
 router = APIRouter(prefix="/api/vendor", tags=["vendor"])
@@ -35,7 +32,7 @@ async def sign_in(
     body: SignIn,
     request: Request,
     response: Response,
-    store: Annotated[Store, Depends(get_store)],
+    store: StoreDep,
 ) -> VendorOut:
     vendor = await authenticate(store, body.login, body.password)
     if vendor is None:
@@ -63,7 +60,7 @@ async def me(vendor: CurrentVendor) -> VendorOut:
     "Succeeds even without a live session.",
 )
 async def sign_out(
-    request: Request, store: Annotated[Store, Depends(get_store)]
+    request: Request, store: StoreDep
 ) -> Response:
     response = Response(status_code=204)
     await end_session(request, response, store)

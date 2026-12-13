@@ -17,8 +17,9 @@ async def test_unknown_api_route_returns_404_in_the_error_shape(client):
     }
 
 
-# No product route takes input yet, so these tests mount a probe router on the
-# real app to exercise its app-wide error handling over HTTP.
+# A probe router mounted on the real app exercises the app-wide error handling
+# over HTTP: one body with several kinds of field, and a route that crashes on
+# purpose, which no product route should do.
 
 
 class _Probe(BaseModel):

@@ -28,3 +28,12 @@ async def test_request_log_never_contains_cookies_query_or_path_secrets(client, 
     # httpx is the test client, not the server: its own log line shows the URL.
     server_lines = [r.getMessage() for r in caplog.records if not r.name.startswith("httpx")]
     assert not any(SECRET in line for line in server_lines)
+
+
+async def test_the_api_docs_are_logged_by_their_path(client, caplog):
+    caplog.set_level(logging.INFO, logger="readyyet.request")
+
+    await client.get("/docs")
+    await client.get("/openapi.json")
+
+    assert _request_lines(caplog) == ["GET /docs 200", "GET /openapi.json 200"]

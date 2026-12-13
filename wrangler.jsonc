@@ -19,9 +19,10 @@
       "database_id": "00000000-0000-0000-0000-000000000000"
     }
   ],
-  // Not secret. SESSION_KEY is a Worker secret (`wrangler secret put SESSION_KEY`);
-  // for `wrangler dev` put SESSION_KEY and COOKIE_SECURE=0 in .dev.vars (gitignored).
-  "vars": { "COOKIE_SECURE": "1" },
-  "secrets": { "required": ["SESSION_KEY"] },
+  // Not secret. READYYET_SECRET_KEY is a Worker secret
+  // (`wrangler secret put READYYET_SECRET_KEY`); for `wrangler dev` put
+  // READYYET_SECRET_KEY and READYYET_SECURE_COOKIES=0 in .dev.vars (gitignored).
+  "vars": { "READYYET_SECURE_COOKIES": "1" },
+  "secrets": { "required": ["READYYET_SECRET_KEY"] },
   "observability": { "enabled": true }
 }

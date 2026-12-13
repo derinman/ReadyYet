@@ -14,6 +14,10 @@ class Settings:
     static_dir: Path
     secret_key: str
     secure_cookies: bool
+    # True only when every request comes through Cloudflare (the Worker sets it):
+    # then Cloudflare's CF-Connecting-IP header is the client's address. Anywhere
+    # else a client can send that header itself, so it is ignored.
+    behind_cloudflare: bool = False
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -26,4 +30,5 @@ class Settings:
             # when the server restarts, which is fine for local use.
             secret_key=os.environ.get("READYYET_SECRET_KEY") or secrets.token_urlsafe(32),
             secure_cookies=os.environ.get("READYYET_SECURE_COOKIES", "0") == "1",
+            behind_cloudflare=os.environ.get("READYYET_BEHIND_CLOUDFLARE", "0") == "1",
         )

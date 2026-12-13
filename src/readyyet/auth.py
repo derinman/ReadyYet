@@ -18,7 +18,7 @@ from fastapi import Depends, Request, Response
 
 from readyyet.config import Settings
 from readyyet.db import Store
-from readyyet.deps import get_store
+from readyyet.deps import StoreDep
 from readyyet.errors import ApiError
 from readyyet.passwords import hash_password, verify_password
 
@@ -60,7 +60,7 @@ def _not_signed_in() -> ApiError:
 
 
 async def current_vendor(
-    request: Request, store: Annotated[Store, Depends(get_store)]
+    request: Request, store: StoreDep
 ) -> Vendor:
     """Dependency for every Vendor route: the session's Vendor, or 401.
     Also sets `request.state.actor` so the request log names the Vendor."""

@@ -1,15 +1,18 @@
 """FastAPI dependencies shared by routers."""
 
 from datetime import UTC, datetime
-from typing import Protocol
+from typing import Annotated, Protocol
 
-from fastapi import Request
+from fastapi import Depends, Request
 
 from readyyet.db import Store
 
 
 def get_store(request: Request) -> Store:
     return Store(request.app.state.db)
+
+
+StoreDep = Annotated[Store, Depends(get_store)]
 
 
 class Clock(Protocol):

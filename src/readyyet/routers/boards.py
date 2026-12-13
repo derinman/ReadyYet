@@ -5,10 +5,10 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Path, Request, Response
 from pydantic import BaseModel, Field
 
-from readyyet import boards, claim_limit
-from readyyet.boards import CurrentBoard
-from readyyet.db import Row, Store
-from readyyet.deps import Clock, get_clock, get_store
+from readyyet import claim_limit, claims, ticket_rules
+from readyyet.claims import CurrentBoard
+from readyyet.db import Row
+from readyyet.deps import Clock, StoreDep, get_clock
 from readyyet.errors import ApiError, error_responses
 
 router = APIRouter(prefix="/api", tags=["board"])
@@ -30,8 +30,8 @@ class ClaimOut(BaseModel):
 
 class BoardTicket(BaseModel):
     id: int
-    number: int = Field(ge=1, le=999)
-    state: Literal["waiting", "ready", "collected", "cancelled"]
+    number: int = Field(ge=1, le=ticket_rules.MAX_NUMBER)
+    state: Literal[ticket_rules.STATES]  # type: ignore[valid-type]
     vendor_id: int
     vendor_name: str = Field(description="Plain text; render it as text, never as HTML.")
 
@@ -78,13 +78,13 @@ async def claim(
     body: ClaimIn,
     request: Request,
     response: Response,
-    store: Annotated[Store, Depends(get_store)],
+    store: StoreDep,
     clock: Annotated[Clock, Depends(get_clock)],
 ) -> ClaimOut:
     now = clock.now()
     await claim_limit.check(request, store, now)
     try:
-        claimed = await boards.claim(request, response, store, body.code, now)
+        claimed = await claims.claim(request, response, store, body.code, now)
     except ApiError as error:
         if error.error.code == "unknown_code":
             await claim_limit.record_failure(request, store, now)
@@ -105,7 +105,7 @@ MarketId = Annotated[int, Path(description="The Market whose Board to read.")]
     responses=error_responses(401),
 )
 async def get_board(
-    market_id: MarketId, board: CurrentBoard, store: Annotated[Store, Depends(get_store)]
+    market_id: MarketId, board: CurrentBoard, store: StoreDep
 ) -> BoardOut:
     rows = await store.board_tickets(board.id)
     market = await store.market(board.market_id)
@@ -129,7 +129,7 @@ async def get_board_ticket(
     market_id: MarketId,
     ticket_id: int,
     board: CurrentBoard,
-    store: Annotated[Store, Depends(get_store)],
+    store: StoreDep,
 ) -> BoardTicket:
     row = await store.board_ticket(board_id=board.id, ticket_id=ticket_id)
     if row is None:

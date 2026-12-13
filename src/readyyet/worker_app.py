@@ -6,9 +6,13 @@ import with placeholder settings, and the first request fills in the real
 settings and the D1 adapter from `env`:
 
 - `env.DB`: the D1 binding.
-- `env.SESSION_KEY`: Worker secret keying token hashes (`wrangler secret put`).
-- `env.COOKIE_SECURE`: "1" marks cookies Secure (a var in wrangler.jsonc;
-  `.dev.vars` sets "0" for `wrangler dev`, which serves plain http).
+- `env.READYYET_SECRET_KEY`: Worker secret keying token hashes (`wrangler
+  secret put`), the same name as the local app's environment variable.
+- `env.READYYET_SECURE_COOKIES`: "1" marks cookies Secure (a var in
+  wrangler.jsonc; `.dev.vars` sets "0" for `wrangler dev`, which serves plain http).
+
+Every request reaches the Worker through Cloudflare, so `behind_cloudflare` is
+on: the Claim limit trusts Cloudflare's `CF-Connecting-IP` header.
 
 The front end is not served from here: Workers Static Assets serve
 frontend/dist, and only /api/*, /docs and /openapi.json reach this app.
@@ -28,14 +32,17 @@ _UNSET = Path("/nonexistent")
 
 
 def settings_from_env(env: Any) -> Settings:
-    secret_key = getattr(env, "SESSION_KEY", None)
+    secret_key = getattr(env, "READYYET_SECRET_KEY", None)
     if not secret_key:
-        raise RuntimeError("SESSION_KEY is not set: run `wrangler secret put SESSION_KEY`")
+        raise RuntimeError(
+            "READYYET_SECRET_KEY is not set: run `wrangler secret put READYYET_SECRET_KEY`"
+        )
     return Settings(
         db_path=_UNSET,
         static_dir=_UNSET,
         secret_key=str(secret_key),
-        secure_cookies=str(getattr(env, "COOKIE_SECURE", None) or "0") == "1",
+        secure_cookies=str(getattr(env, "READYYET_SECURE_COOKIES", None) or "0") == "1",
+        behind_cloudflare=True,
     )
 
 

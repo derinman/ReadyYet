@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError } from "../api";
 import { ticketsApi, type IssuedTicket, type Move, type Ticket } from "./api";
 import QrCode from "./QrCode";
@@ -43,7 +43,23 @@ function movesFor(ticket: Ticket): Move[] {
 type Moving =
   | { kind: "idle" }
   | { kind: "moving"; id: number }
+  | { kind: "moved"; id: number; number: number; move: Move }
   | { kind: "refused"; id: number; number: number; message: string };
+
+/** How often the live list refreshes on its own, so "已認領" never goes stale. */
+const REFRESH_MS = 5000;
+/** How long the "done" note stays after a move. */
+const MOVED_MS = 2500;
+
+const MOVED_LABEL: Record<Move, string> = {
+  ready: "已標為可取餐",
+  collected: "已標為已取餐",
+  cancelled: "已取消",
+};
+
+function isConnectionError(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 0;
+}
 
 function failureMessage(error: unknown): string {
   if (error instanceof ApiError) {
@@ -59,6 +75,10 @@ export default function TicketPanel({ onSignedOut }: { onSignedOut: () => void }
   const [issue, setIssue] = useState<Issue>({ kind: "idle" });
   const [list, setList] = useState<List>({ kind: "loading" });
   const [moving, setMoving] = useState<Moving>({ kind: "idle" });
+  // False while the server can't be reached (a failed refresh or the browser going
+  // offline), even when the Vendor is not tapping anything.
+  const [connected, setConnected] = useState(() => navigator.onLine);
+  const movedTimer = useRef<number | undefined>(undefined);
 
   const handle = useCallback(
     (error: unknown) => {
@@ -70,15 +90,35 @@ export default function TicketPanel({ onSignedOut }: { onSignedOut: () => void }
 
   const refresh = useCallback(async () => {
     try {
-      setList({ kind: "loaded", tickets: await ticketsApi.list() });
+      const tickets = await ticketsApi.list();
+      setConnected(true);
+      setList({ kind: "loaded", tickets });
     } catch (error) {
-      setList({ kind: "failed", message: handle(error) });
+      if (isConnectionError(error)) {
+        // Keep the last list on screen; the connection notice says it may be stale.
+        setConnected(false);
+        setList((current) => (current.kind === "loaded" ? current : { kind: "failed", message: handle(error) }));
+      } else {
+        setList({ kind: "failed", message: handle(error) });
+      }
     }
   }, [handle]);
 
   useEffect(() => {
     void refresh();
+    const timer = window.setInterval(() => void refresh(), REFRESH_MS);
+    const goneOffline = () => setConnected(false);
+    const backOnline = () => void refresh();
+    window.addEventListener("offline", goneOffline);
+    window.addEventListener("online", backOnline);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("offline", goneOffline);
+      window.removeEventListener("online", backOnline);
+    };
   }, [refresh]);
+
+  useEffect(() => () => window.clearTimeout(movedTimer.current), []);
 
   async function issueTicket() {
     setIssue({ kind: "issuing" });
@@ -87,6 +127,7 @@ export default function TicketPanel({ onSignedOut }: { onSignedOut: () => void }
       setIssue({ kind: "issued", ticket });
       void refresh();
     } catch (error) {
+      if (isConnectionError(error)) setConnected(false);
       setIssue({ kind: "failed", message: handle(error) });
     }
   }
@@ -95,8 +136,14 @@ export default function TicketPanel({ onSignedOut }: { onSignedOut: () => void }
     setMoving({ kind: "moving", id: ticket.id });
     try {
       await ticketsApi.move(ticket.id, move);
-      setMoving({ kind: "idle" });
+      setMoving({ kind: "moved", id: ticket.id, number: ticket.number, move });
+      window.clearTimeout(movedTimer.current);
+      movedTimer.current = window.setTimeout(
+        () => setMoving((current) => (current.kind === "moved" ? { kind: "idle" } : current)),
+        MOVED_MS,
+      );
     } catch (error) {
+      if (isConnectionError(error)) setConnected(false);
       const message =
         error instanceof ApiError && error.code === "move_not_allowed"
           ? MOVE_REFUSED[move]
@@ -107,15 +154,13 @@ export default function TicketPanel({ onSignedOut }: { onSignedOut: () => void }
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <button
-        onClick={issueTicket}
-        disabled={issue.kind === "issuing"}
-        aria-label="發一張新 Ticket"
-        className="min-h-24 rounded-2xl bg-amber-400 text-6xl font-bold text-neutral-950 active:bg-amber-300 disabled:opacity-60"
-      >
-        {issue.kind === "issuing" ? <span className="text-2xl">發號中…</span> : "+"}
-      </button>
+    // pb-36 keeps the last Ticket clear of the bottom action bar.
+    <div className="flex flex-col gap-6 pb-36">
+      {!connected && (
+        <p role="alert" className="sticky top-2 z-10 rounded-xl border border-red-400 bg-red-950 p-3 text-red-200">
+          連線中斷：清單可能不是最新的，發號與變更也可能失敗。請改用喊號，連上後會自動更新。
+        </p>
+      )}
 
       {issue.kind === "failed" && (
         <p role="alert" className="rounded-xl border border-red-400 p-3 text-red-300">
@@ -135,15 +180,7 @@ export default function TicketPanel({ onSignedOut }: { onSignedOut: () => void }
       )}
 
       <section className="flex flex-col gap-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-xl font-bold">今天的 Ticket</h2>
-          <button
-            onClick={refresh}
-            className="min-h-11 rounded-lg border border-neutral-600 px-4"
-          >
-            重新整理
-          </button>
-        </div>
+        <h2 className="text-xl font-bold">今天的 Ticket</h2>
         {list.kind === "loading" && <p className="text-neutral-400">載入中…</p>}
         {list.kind === "failed" && (
           <p role="alert" className="text-red-300">
@@ -153,6 +190,11 @@ export default function TicketPanel({ onSignedOut }: { onSignedOut: () => void }
         {moving.kind === "refused" && (
           <p role="alert" className="rounded-xl border border-red-400 p-3 text-red-300">
             {moving.number} 號無法變更：{moving.message}
+          </p>
+        )}
+        {moving.kind === "moved" && (
+          <p role="status" className="rounded-xl border border-emerald-400 p-3 text-emerald-200">
+            完成：{moving.number} 號{MOVED_LABEL[moving.move]}
           </p>
         )}
         {list.kind === "loaded" && list.tickets.length === 0 && (
@@ -197,6 +239,27 @@ export default function TicketPanel({ onSignedOut }: { onSignedOut: () => void }
           </ul>
         )}
       </section>
+
+      {/* The main actions sit at the bottom, within thumb reach on a phone. */}
+      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-neutral-800 bg-neutral-950/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div className="mx-auto flex max-w-sm items-stretch gap-3">
+          <button
+            onClick={refresh}
+            aria-label="重新整理清單"
+            className="min-h-20 w-20 shrink-0 rounded-2xl border border-neutral-600 text-sm"
+          >
+            重新整理
+          </button>
+          <button
+            onClick={issueTicket}
+            disabled={issue.kind === "issuing"}
+            aria-label="發一張新 Ticket"
+            className="min-h-20 flex-1 rounded-2xl bg-amber-400 text-6xl font-bold text-neutral-950 active:bg-amber-300 disabled:opacity-60"
+          >
+            {issue.kind === "issuing" ? <span className="text-2xl">發號中…</span> : "+"}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
