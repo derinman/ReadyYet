@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Path, Request, Response
 from pydantic import BaseModel, Field
 
-from readyyet import boards
+from readyyet import boards, claim_limit
 from readyyet.boards import CurrentBoard
 from readyyet.db import Row, Store
 from readyyet.deps import Clock, get_clock, get_store
@@ -36,9 +36,25 @@ class BoardTicket(BaseModel):
     vendor_name: str = Field(description="Plain text; render it as text, never as HTML.")
 
 
+class MapPin(BaseModel):
+    vendor_id: int
+    vendor_name: str = Field(description="Plain text; render it as text, never as HTML.")
+    x: float = Field(ge=0, le=1, description="Fraction of the picture's width, from the left.")
+    y: float = Field(ge=0, le=1, description="Fraction of the picture's height, from the top.")
+
+
+class BoardMap(BaseModel):
+    picture: str = Field(description="URL of the Organizer's picture of the Market's layout.")
+    pins: list[MapPin] = Field(
+        description="One pin per Vendor this Board holds a live (Waiting or Ready) Ticket "
+        "from. Match a Ticket to its pin by vendor_id."
+    )
+
+
 class BoardOut(BaseModel):
     market_id: int
     tickets: list[BoardTicket] = Field(description="Every Ticket on this Board, newest first.")
+    map: BoardMap
 
 
 def _board_ticket(row: Row) -> BoardTicket:
@@ -53,8 +69,10 @@ def _board_ticket(row: Row) -> BoardTicket:
     "Claim in a Market creates the Board and sets its httpOnly cookie "
     "`ry_board_<market_id>`; later Claims there use the same Board. Claiming a Ticket "
     "already on this Board succeeds and changes nothing. 404 for an unknown code; 409 "
-    "`already_claimed` if another Board holds it, `ticket_closed` if it was Cancelled.",
-    responses=error_responses(404, 409),
+    "`already_claimed` if another Board holds it, `ticket_closed` if it was Cancelled. 429 `too_many_claims` after "
+    f"{claim_limit.LIMIT} unknown codes from one client address within "
+    f"{int(claim_limit.WINDOW.total_seconds() // 60)} minutes.",
+    responses=error_responses(404, 409, 429),
 )
 async def claim(
     body: ClaimIn,
@@ -63,7 +81,14 @@ async def claim(
     store: Annotated[Store, Depends(get_store)],
     clock: Annotated[Clock, Depends(get_clock)],
 ) -> ClaimOut:
-    claimed = await boards.claim(request, response, store, body.code, clock.now())
+    now = clock.now()
+    await claim_limit.check(request, store, now)
+    try:
+        claimed = await boards.claim(request, response, store, body.code, now)
+    except ApiError as error:
+        if error.error.code == "unknown_code":
+            await claim_limit.record_failure(request, store, now)
+        raise
     return ClaimOut(market_id=claimed.board.market_id, ticket_id=claimed.ticket_id)
 
 
@@ -74,7 +99,8 @@ MarketId = Annotated[int, Path(description="The Market whose Board to read.")]
     "/markets/{market_id}/board",
     response_model=BoardOut,
     summary="My Board",
-    description="This Customer's Tickets in the Market, each with its Vendor. Only the "
+    description="This Customer's Tickets in the Market, each with its Vendor, and the "
+    "Market's Map with a pin per Vendor holding a live Ticket. Only the "
     "Board's own cookie can read it; 401 without one.",
     responses=error_responses(401),
 )
@@ -82,7 +108,13 @@ async def get_board(
     market_id: MarketId, board: CurrentBoard, store: Annotated[Store, Depends(get_store)]
 ) -> BoardOut:
     rows = await store.board_tickets(board.id)
-    return BoardOut(market_id=board.market_id, tickets=[_board_ticket(r) for r in rows])
+    market = await store.market(board.market_id)
+    pins = await store.board_pins(board.id)
+    return BoardOut(
+        market_id=board.market_id,
+        tickets=[_board_ticket(r) for r in rows],
+        map=BoardMap(picture=market["map_picture"], pins=[MapPin(**p) for p in pins]),
+    )
 
 
 @router.get(

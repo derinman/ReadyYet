@@ -180,7 +180,9 @@ async def test_vendor_b_reading_vendor_as_ticket_gets_403(client, vendor, new_cl
     assert all(t["id"] != ticket["id"] for t in (await vendor_b.get("/api/vendor/tickets")).json())
 
 
-@pytest.mark.parametrize("path", ["/999999", "/999999/ready", "/999999/collected", "/999999/cancelled"])
+@pytest.mark.parametrize(
+    "path", ["/999999", "/999999/ready", "/999999/collected", "/999999/cancelled"]
+)
 async def test_an_unknown_ticket_returns_404(vendor, path):
     method = vendor.get if path == "/999999" else vendor.post
 

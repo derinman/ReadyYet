@@ -11,7 +11,13 @@ export type BoardTicket = {
   vendor_name: string;
 };
 
-export type Board = { market_id: number; tickets: BoardTicket[] };
+/** A Vendor's pin: x and y are fractions of the Map picture's width and height. */
+export type MapPin = { vendor_id: number; vendor_name: string; x: number; y: number };
+
+/** The Market's Map, with a pin per Vendor this Board holds a live Ticket from. */
+export type BoardMapData = { picture: string; pins: MapPin[] };
+
+export type Board = { market_id: number; tickets: BoardTicket[]; map: BoardMapData };
 
 export type Claimed = { market_id: number; ticket_id: number };
 

@@ -187,3 +187,23 @@ MOVE_TICKET = """
     WHERE id = ? AND vendor_id = ? AND state = ? AND (? = 0 OR board_id IS NOT NULL)
     RETURNING id, number, state, board_id, created_at
 """
+
+# Map pins for a Board: one per Vendor it holds a live (Waiting or Ready) Ticket from.
+SELECT_BOARD_PINS = """
+    SELECT DISTINCT v.id AS vendor_id, v.display_name AS vendor_name, v.pin_x AS x, v.pin_y AS y
+    FROM tickets t JOIN vendors v ON v.id = t.vendor_id
+    WHERE t.board_id = ? AND t.state IN ('waiting', 'ready')
+    ORDER BY v.id
+"""
+
+# Claim limit (claim_limit.py): unknown Claim codes per client key per window.
+SELECT_CLAIM_FAILURES = """
+    SELECT count FROM claim_attempts WHERE key = ? AND window_start = ?
+"""
+
+RECORD_CLAIM_FAILURE = """
+    INSERT INTO claim_attempts (key, window_start, count) VALUES (?, ?, 1)
+    ON CONFLICT (key, window_start) DO UPDATE SET count = count + 1
+"""
+
+DELETE_OLD_CLAIM_ATTEMPTS = "DELETE FROM claim_attempts WHERE window_start < ?"
