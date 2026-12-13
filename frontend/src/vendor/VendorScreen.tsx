@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ApiError } from "../api";
 import { vendorApi, type Vendor } from "./api";
 import SignInForm from "./SignInForm";
+import TicketPanel from "./TicketPanel";
 
 type State =
   | { kind: "checking" }
@@ -9,10 +10,11 @@ type State =
   | { kind: "offline" }
   | { kind: "signed-in"; vendor: Vendor };
 
-/** The Vendor screen at /vendor. Ticket issuing and the live list arrive in later cards. */
+/** The Vendor screen at /vendor: sign-in, then issuing Tickets and the live list. */
 export default function VendorScreen() {
   const [state, setState] = useState<State>({ kind: "checking" });
   const [signingOut, setSigningOut] = useState(false);
+  const signedOut = useCallback(() => setState({ kind: "signed-out" }), []);
 
   async function check() {
     setState({ kind: "checking" });
@@ -65,6 +67,7 @@ export default function VendorScreen() {
               {signingOut ? "登出中…" : "登出"}
             </button>
           </header>
+          <TicketPanel onSignedOut={signedOut} />
         </div>
       )}
     </main>

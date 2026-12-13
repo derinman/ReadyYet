@@ -4,6 +4,13 @@ Row = dict[str, Any]
 Params = Sequence[Any]
 
 
+class UniqueViolation(Exception):
+    """A statement broke a UNIQUE constraint or unique index. Adapters raise
+    this instead of their driver's error (sqlite3.IntegrityError, D1's
+    "UNIQUE constraint failed" JsException), so callers can retry.
+    The message is the driver's, which names the columns."""
+
+
 class Database(Protocol):
     """What an adapter must provide. Values are always bound as `?` parameters.
 
@@ -12,7 +19,8 @@ class Database(Protocol):
     """
 
     async def execute(self, sql: str, params: Params = ()) -> int:
-        """Run one statement; return the number of rows changed."""
+        """Run one statement; return the number of rows changed.
+        Every method raises `UniqueViolation` on a unique-constraint failure."""
         ...
 
     async def fetch_one(self, sql: str, params: Params = ()) -> Row | None: ...

@@ -6,7 +6,7 @@
   Store, never SQL.
 """
 
-from readyyet.db.database import Database, Row
+from readyyet.db.database import Database, Row, UniqueViolation
 from readyyet.db.store import Store
 
-__all__ = ["Database", "Row", "Store"]
+__all__ = ["Database", "Row", "Store", "UniqueViolation"]

@@ -27,11 +27,13 @@ COOKIE_NAME = "ry_vendor_session"
 SESSION_LIFETIME = timedelta(hours=24)
 
 
-def _settings(request: Request) -> Settings:
+def settings_of(request: Request) -> Settings:
     return request.app.state.settings
 
 
-def _token_hash(settings: Settings, token: str) -> str:
+def token_hash(settings: Settings, token: str) -> str:
+    """HMAC-SHA256 of a secret token (session, Claim code, Board token), keyed
+    with the configured secret: what the database stores instead of the token."""
     return hmac.new(settings.secret_key.encode(), token.encode(), hashlib.sha256).hexdigest()
 
 
@@ -39,8 +41,9 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
-def _iso(moment: datetime) -> str:
-    return moment.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+def iso(moment: datetime) -> str:
+    """UTC text of one fixed format, so text comparison orders times."""
+    return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
 
 @dataclass(frozen=True)
@@ -65,7 +68,7 @@ async def current_vendor(
     if not token:
         raise _not_signed_in()
     row = await store.session_vendor(
-        token_hash=_token_hash(_settings(request), token), now=_iso(_now())
+        token_hash=token_hash(settings_of(request), token), now=iso(_now())
     )
     if row is None:
         raise _not_signed_in()
@@ -101,13 +104,13 @@ async def _dummy_hash() -> str:
 async def start_session(
     request: Request, response: Response, store: Store, vendor_id: int
 ) -> None:
-    settings = _settings(request)
+    settings = settings_of(request)
     token = secrets.token_urlsafe(32)
     expires = _now() + SESSION_LIFETIME
     await store.add_vendor_session(
-        token_hash=_token_hash(settings, token),
+        token_hash=token_hash(settings, token),
         vendor_id=vendor_id,
-        expires_at=_iso(expires),
+        expires_at=iso(expires),
     )
     response.set_cookie(
         COOKIE_NAME,
@@ -122,10 +125,10 @@ async def start_session(
 
 async def end_session(request: Request, response: Response, store: Store) -> None:
     """Delete the session (if any) and clear the cookie. Safe to call twice."""
-    settings = _settings(request)
+    settings = settings_of(request)
     token = request.cookies.get(COOKIE_NAME)
     if token:
-        await store.delete_vendor_session(_token_hash(settings, token))
+        await store.delete_vendor_session(token_hash(settings, token))
     response.delete_cookie(
         COOKIE_NAME, path="/", httponly=True, samesite="lax", secure=settings.secure_cookies
     )
