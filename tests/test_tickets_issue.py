@@ -64,40 +64,60 @@ async def test_numbers_reset_after_the_0500_rollover(client, seeded, clock):
     assert await numbers_issued(client, 2) == [1, 2]
 
 
-async def test_numbers_start_again_at_1_after_999(client, seeded, clock, earlier_tickets):
-    vendor = seeded.vendors[0]
-    await earlier_tickets(vendor.id, (998, "collected"), (999, "cancelled"))
-    await sign_in(client, vendor)
+async def move(client, ticket_id, target):
+    response = await client.post(f"/api/vendor/tickets/{ticket_id}/{target}")
+    assert response.status_code == 200, response.text
+
+
+async def claim(customer, ticket):
+    code = ticket["claim_url"].removeprefix("/claim/")
+    assert (await customer.post("/api/claims", json={"code": code})).status_code == 200
+
+
+async def issue_all_999(client) -> list[dict]:
+    tickets = [await issue(client) for _ in range(999)]
+    assert [t["number"] for t in tickets] == list(range(1, 1000))
+    return tickets
+
+
+async def test_numbers_start_again_at_1_after_999(client, seeded, clock):
+    await sign_in(client, seeded.vendors[0])
+    tickets = await issue_all_999(client)
+    await move(client, tickets[0]["id"], "cancelled")
+    await move(client, tickets[1]["id"], "cancelled")
 
     assert await numbers_issued(client, 2) == [1, 2]
 
 
 async def test_numbers_skip_any_number_still_waiting_or_ready(
-    client, seeded, clock, earlier_tickets
+    client, seeded, clock, new_client
 ):
-    vendor = seeded.vendors[0]
-    await earlier_tickets(
-        vendor.id,
-        (1, "waiting"),
-        (2, "ready"),
-        (3, "collected"),
-        (4, "waiting"),
-        (998, "waiting"),
-        (999, "cancelled"),
-    )
-    await sign_in(client, vendor)
+    customer = new_client()
+    await sign_in(client, seeded.vendors[0])
+    tickets = await issue_all_999(client)
+    one, two, three, five = tickets[0], tickets[1], tickets[2], tickets[4]
+    for ticket in (two, three):
+        await claim(customer, ticket)
+        await move(client, ticket["id"], "ready")
+    await move(client, three["id"], "collected")
+    await move(client, five["id"], "cancelled")
 
-    # 999 was the last issued: wrap to 1, skip the live 1, 2 and 4.
+    # 999 was the last issued: wrap to 1, skip 1 (Waiting), 2 (Ready) and 4 (Waiting).
+    assert one["state"] == "waiting"
     assert await numbers_issued(client, 2) == [3, 5]
 
 
 async def test_another_vendors_and_yesterdays_live_numbers_are_not_skipped(
-    client, seeded, clock, earlier_tickets
+    client, seeded, clock, new_client
 ):
-    await earlier_tickets(seeded.vendors[1].id, (1, "waiting"))
-    await earlier_tickets(seeded.vendors[0].id, (1, "waiting"), market_day="2026-12-11")
+    rival = new_client()
+    await sign_in(rival, seeded.vendors[1])
+    await issue(rival)
     await sign_in(client, seeded.vendors[0])
+    clock.set_local("2026-12-11 19:00")
+    await issue(client)
 
+    clock.set_local("2026-12-12 19:00")
     assert await numbers_issued(client, 1) == [1]
 
 
@@ -125,13 +145,21 @@ async def test_issuing_returns_409_when_all_999_numbers_are_live(client, seeded,
 
 
 async def test_listing_shows_only_this_vendors_live_tickets_for_today_newest_first(
-    client, seeded, clock, earlier_tickets
+    client, seeded, clock, new_client
 ):
-    me, rival = seeded.vendors[0], seeded.vendors[1]
-    await earlier_tickets(me.id, (500, "ready"), (501, "collected"), (502, "cancelled"))
-    await earlier_tickets(me.id, (900, "waiting"), market_day="2026-12-11")
-    await earlier_tickets(rival.id, (1, "waiting"))
-    await sign_in(client, me)
+    customer, rival = new_client(), new_client()
+    await sign_in(rival, seeded.vendors[1])
+    await issue(rival)
+    await sign_in(client, seeded.vendors[0])
+    clock.set_local("2026-12-11 19:00")
+    await issue(client)  # yesterday's, still Waiting
+    clock.set_local("2026-12-12 19:00")
+    ready, collected, cancelled = await issue(client), await issue(client), await issue(client)
+    for ticket in (ready, collected):
+        await claim(customer, ticket)
+        await move(client, ticket["id"], "ready")
+    await move(client, collected["id"], "collected")
+    await move(client, cancelled["id"], "cancelled")
     first = await issue(client)
     second = await issue(client)
 
@@ -140,26 +168,27 @@ async def test_listing_shows_only_this_vendors_live_tickets_for_today_newest_fir
     assert response.status_code == 200
     tickets = response.json()
     assert [(t["number"], t["state"], t["claimed"]) for t in tickets] == [
-        (second["number"], "waiting", False),
-        (first["number"], "waiting", False),
-        (500, "ready", False),
+        (5, "waiting", False),
+        (4, "waiting", False),
+        (1, "ready", True),
     ]
-    assert tickets[0]["id"] == second["id"]
+    assert [t["id"] for t in tickets] == [second["id"], first["id"], ready["id"]]
     assert all("claim_url" not in t for t in tickets)
     code = second["claim_url"].removeprefix("/claim/")
     assert code not in response.text
 
 
-async def test_listing_can_be_filtered_by_state(client, seeded, clock, earlier_tickets):
-    vendor = seeded.vendors[0]
-    await earlier_tickets(vendor.id, (7, "ready"), (8, "waiting"))
-    await sign_in(client, vendor)
+async def test_listing_can_be_filtered_by_state(client, seeded, clock, new_client):
+    await sign_in(client, seeded.vendors[0])
+    ready, waiting = await issue(client), await issue(client)
+    await claim(new_client(), ready)
+    await move(client, ready["id"], "ready")
 
-    ready = await client.get("/api/vendor/tickets", params={"state": "ready"})
-    waiting = await client.get("/api/vendor/tickets", params={"state": "waiting"})
+    ready_list = await client.get("/api/vendor/tickets", params={"state": "ready"})
+    waiting_list = await client.get("/api/vendor/tickets", params={"state": "waiting"})
 
-    assert [t["number"] for t in ready.json()] == [7]
-    assert [t["number"] for t in waiting.json()] == [8]
+    assert [t["id"] for t in ready_list.json()] == [ready["id"]]
+    assert [t["id"] for t in waiting_list.json()] == [waiting["id"]]
 
 
 async def test_listing_rejects_an_unknown_state_naming_the_field(client, seeded, clock):

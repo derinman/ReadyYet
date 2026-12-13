@@ -125,3 +125,25 @@ class Store:
 
     async def board_ticket(self, *, board_id: int, ticket_id: int) -> Row | None:
         return await self.db.fetch_one(sql.SELECT_BOARD_TICKET, (board_id, ticket_id))
+
+    async def ticket(self, ticket_id: int) -> Row | None:
+        """id, vendor_id, number, state, board_id and created_at of a Ticket, or None."""
+        return await self.db.fetch_one(sql.SELECT_TICKET, (ticket_id,))
+
+    async def move_ticket(
+        self,
+        *,
+        ticket_id: int,
+        vendor_id: int,
+        current: str,
+        target: str,
+        needs_claim: bool,
+        now: str,
+    ) -> Row | None:
+        """Move the Vendor's Ticket from `current` to `target` in one conditional
+        update. None if it was not in `current` state (or not Claimed when
+        `needs_claim`) at that moment. Returns id, number, state, board_id, created_at."""
+        return await self.db.fetch_one(
+            sql.MOVE_TICKET,
+            (target, now, ticket_id, vendor_id, current, int(needs_claim)),
+        )

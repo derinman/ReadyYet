@@ -173,3 +173,17 @@ _BOARD_TICKET_COLUMNS = """
 SELECT_BOARD_TICKETS = _BOARD_TICKET_COLUMNS + " WHERE t.board_id = ? ORDER BY t.id DESC"
 
 SELECT_BOARD_TICKET = _BOARD_TICKET_COLUMNS + " WHERE t.board_id = ? AND t.id = ?"
+
+# One Ticket with its Vendor, to answer 404 or 403 and to decide a move.
+SELECT_TICKET = """
+    SELECT id, vendor_id, number, state, board_id, created_at FROM tickets WHERE id = ?
+"""
+
+# A move: one conditional update checking id, Vendor and current state, plus the
+# Claim when the move needs one (bind 1 to require it, 0 not to). A move that lost
+# a race to another changes no row and returns nothing.
+MOVE_TICKET = """
+    UPDATE tickets SET state = ?, updated_at = ?
+    WHERE id = ? AND vendor_id = ? AND state = ? AND (? = 0 OR board_id IS NOT NULL)
+    RETURNING id, number, state, board_id, created_at
+"""
