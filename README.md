@@ -1,1 +1,269 @@
-# ReadyYet
+# 好了沒 ReadyYet
+
+在夜市、音樂祭美食區或市集，Customer 點餐後拿到一張油膩的號碼牌，只能走回攤位問「好了沒」。ReadyYet 把號碼牌換成 Ticket：Vendor 在手機按「+」產生一次性的 QR code，Customer 用手機相機掃描（Claim），不用裝 App、不用註冊。之後 Customer 的 Board 會在同一頁顯示他在這個 Market 裡所有 Vendor 的 Ticket（攤名、號碼、狀態）與一張 Map；Vendor 標記「可取餐」後，Board 在幾秒內顯示，並震動、發出聲音。ReadyYet 不碰餐點與付款，Vendor 照常收現金、LINE Pay。
+
+本 MVP 的評分重點是後端：一組 HTTP API（在 Swagger 上操作完整的 Ticket 流程並強制所有規則），上面有兩個 React 小頁面（Vendor 畫面與 Board）供展示。用語見 [GLOSSARY.md](GLOSSARY.md)；資料存取的決策見 [docs/adr/](docs/adr/)。
+
+## 需求
+
+- [uv](https://docs.astral.sh/uv/)（會自動安裝 Python 3.12 以上）
+- Node.js 20 以上與 npm（建置前端）
+- 不需要任何付費服務或帳號；本機用 SQLite。
+
+## 指令
+
+| 做什麼 | 指令 |
+| --- | --- |
+| 建立示範資料（會清空並重建資料庫） | `uv run seed` |
+| 啟動（先建置前端，再於同一個網址提供 API 與前端） | `uv run serve` |
+| 執行測試 | `uv run pytest` |
+
+第一次請先 `uv run seed` 再 `uv run serve`（沒有資料庫時 `serve` 會提示先 seed）。啟動後：
+
+- 前端：<http://127.0.0.1:8000/>（Vendor 畫面 `/vendor`；Claim 頁 `/claim/<code>`；Board `/board/<market_id>`）
+- Swagger：<http://127.0.0.1:8000/docs>
+
+`uv run seed` 會建立一個示範 Market（「寧夏夜市 Demo」，id 1，Asia/Taipei、每天 05:00 換日、一張 Map 圖）與 5 個 Vendor（含登入帳號與 Map 上的位置）。示範密碼不會存在 repo 裡：若有設定環境變數 `READYYET_DEMO_PASSWORD`，所有 Vendor 都用這組密碼；否則每次 seed 隨機產生並印在終端機上，例如：
+
+```
+Seeded ./readyyet.db: Market 1, 5 Vendors
+  阿婆蚵仔煎     login: oyster      password: <隨機>
+  夜市雞排      login: chicken     password: <隨機>
+  古早味豆花     login: douhua      password: <隨機>
+  炭烤香腸      login: sausage     password: <隨機>
+  珍珠奶茶      login: bubbletea   password: <隨機>
+```
+
+### 環境變數
+
+| 變數 | 預設 | 用途 |
+| --- | --- | --- |
+| `READYYET_DB_PATH` | `./readyyet.db` | SQLite 檔案位置 |
+| `READYYET_SECRET_KEY` | 每次啟動隨機產生 | Vendor session token、Board token、Claim code 雜湊用的金鑰（部署時必填；未設定時，重新啟動後 Vendor 要重新登入） |
+| `READYYET_SECURE_COOKIES` | `0` | 設為 `1` 時 cookie（Vendor session cookie `ry_vendor_session`、Board cookie `ry_board_<market_id>`）加上 Secure。部署在 HTTPS 時設為 `1`；不看請求是 http 或 https |
+| `READYYET_BEHIND_CLOUDFLARE` | `0` | 設為 `1` 表示所有請求都經過 Cloudflare：Claim 次數限制改用 Cloudflare 的 `CF-Connecting-IP` header 當用戶端位址。Worker 一律開啟；本機請保持 `0`，否則任何人都能自己送這個 header 繞過限制 |
+| `READYYET_DEMO_PASSWORD` | 無 | seed 時所有 Vendor 共用的示範密碼 |
+| `READYYET_HOST` / `READYYET_PORT` | `127.0.0.1` / `8000` | 啟動位址 |
+| `READYYET_SKIP_BUILD` | 無 | 設為 `1` 時 `uv run serve` 不重新建置前端 |
+
+### 測試結果
+
+`uv run pytest`（2026-12-13 在本機執行）：**98 passed**，約 15 秒。
+
+測試只有一個接縫：HTTP API。pytest 對 FastAPI app 送真正的 HTTP 請求，每個測試用一個新的、已 seed 的 SQLite，只檢查用戶端看得到的東西（狀態碼、回應內容、cookie），不查資料表、不呼叫內部函式。測試檔在 `tests/`，涵蓋：完整流程、號碼分配（從 1 開始、999 之後回到 1、跳過還在用的號碼、05:00 換日、00:30 仍算前一個 Market day、同時發號不重複、999 個號碼都在用時回 409）、所有不允許的狀態轉換回 409 且 Ticket 不變、三項安全風險（見下方）、Claim 次數限制、錯誤格式與 422、log 不含祕密、Swagger 與 OpenAPI。
+
+## 用 Swagger 走完整個 Ticket 流程
+
+說明：下面的步驟我沒有實際在 Swagger UI 上點過，而是用 curl 對同樣的 endpoint 送出同樣的請求驗證（結果見「驗收流程」）。Swagger 頁面本身只確認過 `/docs` 回 200、列出全部 13 個操作。
+
+Vendor 的 session 與 Customer 的 Board 都放在 httpOnly cookie 裡，Swagger 與 API 在同一個網址，所以在 Swagger 呼叫登入或 Claim 後，瀏覽器會自動帶上 cookie，不用手動貼 token。兩種 cookie 名稱不同，可以在同一個分頁裡同時扮演 Vendor 和 Customer；要扮演第二個 Customer 或第二個 Vendor，請開無痕視窗。
+
+1. `uv run seed`，記下印出的密碼；`uv run serve`；打開 <http://127.0.0.1:8000/docs>。
+2. **Vendor 登入**：`POST /api/vendor/sign-in`，body `{"login": "oyster", "password": "<密碼>"}` → 200 `{"id": 1, "display_name": "阿婆蚵仔煎"}`。
+3. **發 Ticket**：`POST /api/vendor/tickets`（不用 body）→ 201，回應裡的 `claim_url` 是 `/claim/<code>`，複製 `<code>`。
+4. **Claim**（扮演 Customer）：`POST /api/claims`，body `{"code": "<code>"}` → 200 `{"market_id": 1, "ticket_id": 1}`，並設定 Board cookie。
+5. **看 Board**：`GET /api/markets/1/board` → Ticket 是 `waiting`，附 Vendor 名稱與 Map 上的 pin。
+6. **標記可取餐**：`POST /api/vendor/tickets/1/ready` → 200，`state` 是 `ready`；再 `GET /api/markets/1/board` 看到 `ready`。
+7. **標記已取餐**：`POST /api/vendor/tickets/1/collected` → 200，`state` 是 `collected`。
+8. 其他：`GET /api/vendor/tickets`（今天還在用的 Ticket，可用 `?state=waiting|ready` 篩選）、`GET /api/vendor/tickets/{id}`、`POST /api/vendor/tickets/{id}/cancelled`、`GET /api/markets/{market_id}/board/tickets/{ticket_id}`、`POST /api/vendor/sign-out`、`GET /api/health`。
+
+每個操作的輸入、輸出與所有錯誤回應都寫在 OpenAPI schema 裡（`/openapi.json`），Swagger 上看得到。錯誤一律是同一個格式：
+
+```json
+{"code": "move_not_allowed", "message": "Only a Waiting Ticket that a Customer has Claimed can be marked Ready.", "field": null}
+```
+
+`code` 是穩定的機器可讀代碼；`message` 是給人看的說明（API 用英文，前端會依 `code` 顯示中文）；驗證錯誤的 `field` 指出哪個欄位。回應不含 stack trace、SQL、token 或密碼雜湊。
+
+## 驗收流程
+
+以下「實際結果」是 2026-12-13 在本機 `uv run seed` + `uv run serve` 後，用 curl 送出請求所看到的回應（token 與 Claim code 以 `<...>` 代替）。前端畫面沒有自動化測試，對應的畫面文字取自前端原始碼，畫面本身請依步驟人工確認。
+
+### 正常流程：發號 → Claim → 可取餐 → 已取餐
+
+| # | 步驟 | 預期結果 | 實際結果 |
+| --- | --- | --- | --- |
+| 1 | Vendor `oyster` 登入（前端 `/vendor`） | 200，設定 httpOnly、SameSite=Lax 的 `ry_vendor_session` cookie | 200 `{"id":1,"display_name":"阿婆蚵仔煎"}`；cookie jar 中 `ry_vendor_session` 標記 HttpOnly |
+| 2 | 按「+」發 Ticket | 201，號碼 1、`waiting`、未 Claim，附一次性 Claim URL | 201 `{"id":1,"number":1,"state":"waiting","claimed":false,...,"claim_url":"/claim/<code>"}` |
+| 3 | Customer 掃 QR code（`POST /api/claims`） | 200，第一次 Claim 建立 Board 與 cookie `ry_board_1` | 200 `{"market_id":1,"ticket_id":1}`；cookie `ry_board_1` 標記 HttpOnly |
+| 4 | Vendor 的清單 | 這張 Ticket 顯示已被 Claim | 200 `[{"id":1,"number":1,"state":"waiting","claimed":true,...}]` |
+| 5 | Customer 看 Board | 顯示攤名、號碼、狀態與 Map pin | 200 `{"market_id":1,"tickets":[{"id":1,"number":1,"state":"waiting","vendor_id":1,"vendor_name":"阿婆蚵仔煎"}],"map":{"picture":"/map-demo.svg","pins":[{"vendor_id":1,"vendor_name":"阿婆蚵仔煎","x":0.2,"y":0.3}]}}` |
+| 6 | Vendor 按「可取餐」 | 200，`ready`；Board 下一次更新（每 5 秒）顯示 `ready`，前端震動並發聲 | 200 `{"id":1,...,"state":"ready","claimed":true,...}`；Board 回 `"state":"ready"` |
+| 7 | Vendor 按「已取餐」 | 200，`collected`，離開 Vendor 的清單 | 200 `{"id":1,...,"state":"collected",...}` |
+
+自動化測試：`tests/test_ticket_moves.py::test_full_flow_issue_claim_ready_on_the_board_then_collected`（通過）。
+
+### 錯誤流程：Ticket 還沒被 Claim 就標記可取餐
+
+Customer 沒掃 QR code 時，系統無法通知他，所以 Vendor 必須喊號。
+
+| # | 步驟 | 預期結果 | 實際結果 |
+| --- | --- | --- | --- |
+| 1 | Vendor 登入並發一張 Ticket，不 Claim | 201，`waiting`、`claimed:false` | 201 `{"id":1,"number":1,"state":"waiting","claimed":false,...}` |
+| 2 | Vendor 按「可取餐」（`POST /api/vendor/tickets/1/ready`） | 409 `move_not_allowed`；前端顯示「只有已被 Customer 認領、還在等待中的 Ticket 才能標為可取餐。未認領的請喊號。」 | 409 `{"code":"move_not_allowed","message":"Only a Waiting Ticket that a Customer has Claimed can be marked Ready.","field":null}` |
+| 3 | 再查這張 Ticket | 不變：仍是 `waiting`、未 Claim | `GET /api/vendor/tickets` 回 `[{"id":1,"number":1,"state":"waiting","claimed":false,...}]` |
+
+同一類的拒絕我也實際試過：已取餐的 Ticket 再按可取餐 → 409 `move_not_allowed`，之後 `GET /api/vendor/tickets/1` 仍是 `collected`。自動化測試：`tests/test_ticket_moves.py::test_every_other_move_returns_409_and_leaves_the_ticket_unchanged`（10 種不允許的轉換，含未 Claim 就可取餐，全部通過）。
+
+其他錯誤的實際回應：
+
+| 情況 | 實際回應 |
+| --- | --- |
+| 錯的密碼 / 不存在的帳號 | 兩者都是 401 `{"code":"invalid_credentials","message":"Login or password is wrong.","field":null}` |
+| 沒登入就發 Ticket | 401 `not_signed_in` |
+| 不存在的 Ticket | 404 `ticket_not_found` |
+| 不存在的 Claim code | 404 `unknown_code`（前端：「無法辨識這個 QR code。請向攤商確認。」） |
+| 沒有 Board cookie 就看 Board | 401 `no_board` |
+| Claim body 少了 `code` | 422 `{"code":"validation_error","message":"code: Field required","field":"code"}` |
+
+## 三項安全風險
+
+| 風險 | 保護方式 | 怎麼測 | 結果 |
+| --- | --- | --- | --- |
+| **1. 看到別的 Customer 的 Board** | Board 只認 httpOnly cookie `ry_board_<market_id>` 裡的 token（至少 128 bits 隨機、資料庫只存雜湊），不認網址裡的 id。Board 只列出被這個 Board Claim 的 Ticket；查詢不在這個 Board 上的單一 Ticket 一律回 404（不回 403），不透露它存不存在。沒有或偽造的 cookie 回 401。每個 Market 各自一個 cookie。 | `tests/test_claims_and_board.py`：`test_security_another_boards_cookie_never_sees_these_tickets`、`test_security_a_ticket_not_on_the_board_is_404_whether_or_not_it_exists`、`test_the_board_returns_401_without_a_board_cookie`、`test_a_forged_board_cookie_returns_401`、`test_a_board_cookie_works_only_in_its_own_market` | 全部通過。手動：第二支手機 Claim 另一張 Ticket 後，它的 Board 只有自己那張；查第一支手機的 Ticket 1 回 404 `ticket_not_found`，與查不存在的 99999 回應完全相同。 |
+| **2. Claim 不屬於自己的 Ticket** | Claim code 至少 128 bits 隨機、資料庫只存雜湊、只能用一次：Claim 是一個有條件的 UPDATE（`board_id IS NULL AND state='waiting'`），兩個 Board 同時搶只有一個成功。別的 Board 再 Claim 回 409；同一個 Board 重複 Claim 回 200 且不變。猜 code 有次數限制（見下方「Claim 次數限制」）。 | `tests/test_claims_and_board.py`：`test_a_ticket_claimed_by_another_board_returns_409`、`test_a_stranger_with_their_own_board_cannot_take_a_claimed_ticket`、`test_claiming_a_ticket_already_on_this_board_succeeds_and_changes_nothing`、`test_an_unknown_code_returns_404`、`test_two_boards_racing_for_one_ticket_only_one_wins`；`tests/test_claim_limit.py`：`test_going_past_the_limit_returns_429_in_the_error_shape` 等 7 個 | 全部通過。手動：同一個 code 由另一支手機 Claim → 409 `already_claimed`；原手機重複 Claim → 200 不變；不存在的 code → 404 `unknown_code`；同一位址累計 10 個不存在的 code 後 → 429 `too_many_claims`，連真的 code 也回 429。 |
+| **3. Vendor 移動別的 Vendor 的 Ticket** | Vendor 路由都需要 httpOnly session cookie（token 只存 HMAC 雜湊，24 小時到期），沒有就 401。移動 Ticket 時先確認 Ticket 屬於這個 Vendor（否則 403 `not_your_ticket`），再用一個同時檢查 id、Vendor 與目前狀態的有條件 UPDATE；被拒絕的移動不改任何資料。清單只列出自己的 Ticket。 | `tests/test_ticket_moves.py`：`test_vendor_b_moving_vendor_as_ticket_gets_403_and_it_stays_unchanged`（ready、collected、cancelled 三種）、`test_vendor_b_reading_vendor_as_ticket_gets_403`、`test_ticket_routes_need_a_vendor_session`；`tests/test_vendor_auth.py`：`test_vendor_routes_return_401_without_a_session`、`test_vendor_routes_return_401_with_a_made_up_session` | 全部通過。手動：Vendor `chicken` 取消 `oyster` 的 Ticket → 403 `not_your_ticket`；讀取它 → 403；`chicken` 的清單 → `[]`。 |
+
+其他相關保護與測試：錯的帳號與錯的密碼回同樣的 401，不透露帳號是否存在（`test_wrong_login_and_wrong_password_get_the_same_401`）；未預期的錯誤回 500 且不含 stack trace 或 SQL（`test_unexpected_failure_returns_500_without_internal_details`）；請求紀錄只記 method、route 樣板、status 與 Vendor / Board id，不記 token、cookie、Claim code（`tests/test_logging.py`、`test_the_claim_log_names_the_board_but_never_the_code_or_token`）；所有 SQL 都用 `?` 參數綁定（ADR 0001）；密碼用 PBKDF2-SHA256（100,000 次、每組密碼各自的 salt）。
+
+### Claim 次數限制
+
+為了防止有人猜 Claim code：同一個用戶端位址在 10 分鐘的固定時段內送出 10 個不存在的 Claim code 後，該時段剩下的時間裡，這個位址的所有 Claim 都回 429（`too_many_claims`），Claim 頁會顯示「嘗試太多次了」。
+
+- **只計算不存在的 code**：成功的 Claim、重複 Claim 自己的 Ticket、已被別人 Claim 的 Ticket 都不算，所以很多 Customer 共用同一個位址（電信 NAT、市集 Wi-Fi）正常 Claim 時不會用掉次數。
+- **超過之後連正確的 code 也回 429**，直到這個 10 分鐘時段結束。這是刻意的：如果正確的 code 仍放行，猜的人就能一直猜下去（每猜中一次就知道 code 是真的）。代價是：共用同一個位址的 Customer 中若有人在猜，其他人在該時段剩下的時間裡也會被擋，只能請 Vendor 喊號或稍後再 Claim。
+- **檢查與計數不是同一個步驟**（不是原子操作）：先讀目前次數、Claim 失敗後再記一次，大量同時送出時可能略超過 10 次。
+- **位址**：只有在 `READYYET_BEHIND_CLOUDFLARE=1`（Worker 一律開啟）時才採用 Cloudflare 的 `CF-Connecting-IP` header（Cloudflare 會覆寫用戶端自己送的值）；否則用連線來源位址，用戶端自己送的 `CF-Connecting-IP` 一律忽略，所以本機偽造這個 header 也繞不過限制（`test_a_made_up_cloudflare_header_does_not_escape_the_limit_locally`）。資料庫只存位址的雜湊。
+- 次數存在 `claim_attempts` 資料表，所以在 D1 上也能用，不需要其他服務。
+
+（10 次 / 10 分鐘是自訂的門檻，沒有實際流量資料支持：假設。）
+
+## 哪些是真的、哪些是 seed 或模擬、哪些刻意不做
+
+**真的（實際執行的程式）**
+
+- 完整的 HTTP API 與它的規則：Vendor 登入 / 登出與 session、發號（每個 Vendor 每個 Market day 從 1 開始、999 之後回到 1、跳過還在用的號碼、同時發號不重複、部分唯一索引作為最後防線）、狀態轉換、Claim、Board、Map 資料、Claim 次數限制、統一錯誤格式、請求紀錄。
+- SQLite 資料庫（純參數化 SQL，無 ORM；同一份 SQL 供 D1 使用）。
+- 兩個前端頁面（React + TypeScript + Vite + Tailwind CSS）：Vendor 畫面（登入、畫面底部的「+」發號與 QR code、每 5 秒自動更新的清單與可取餐 / 已取餐 / 取消、操作成功提示、連線中斷提示）與 Board（Claim 頁、每 5 秒更新、可取餐排最上面、已結束的收起來、震動與提示音、Map、離線提示）。
+
+**seed 或模擬**
+
+- Market、Organizer 的設定、Vendor 與帳號、Map 圖與 pin 位置：全部由 `uv run seed` 建立，Market「寧夏夜市 Demo」與 5 個攤位是虛構的示範資料，Map 是一張示範用的 SVG（`/map-demo.svg`），不是真實夜市的配置。
+- 測試中的時間由可手動設定的時鐘控制（例如模擬 00:30、05:00 換日）。
+- 本機沒有 Cloudflare，Claim 次數限制用連線來源位址代替 `CF-Connecting-IP`。
+- 前端沒有自動化測試，也沒有在實體手機上確認過（含 Map、震動與提示音）。
+
+**刻意不做（spec 的 Out of Scope）**
+
+- 推播（web push、LINE 訊息、簡訊）：iPhone 的 web push 需要先加到主畫面，LINE 推播訊息會用到付費額度。Board 改為每 5 秒向伺服器查詢。
+- 點餐、菜單、品項與付款：Ticket 只有號碼與狀態，Vendor 照常收現金、LINE Pay。
+- 任何 Organizer 畫面（建立 Market、新增 Vendor、上傳 Map、報表）：由 seed 代替。
+- Customer 帳號與找回遺失的 Ticket：手機遺失或清掉瀏覽器時，退回 Vendor 喊號（可能的後續：選用 LINE 登入）。
+- 可取餐或未 Claim 的 Ticket 自動過期。
+- 產品內的任何 AI 功能。
+- 3D 地圖或 GPS：Map 是一張 2D 圖加 pin。
+- 一個 Organizer 多個 Market、數據分析、繁體中文以外的介面語言、離線優先。
+
+## Cloudflare 部署（D1）
+
+同一個 FastAPI app 也能跑在 Cloudflare Python Workers + D1（免費方案）。只有 `/api/*`、`/docs`、`/openapi.json` 會進到 Python；前端（`frontend/dist`）由 Workers Static Assets 直接提供，其他路徑（例如 `/claim/<code>`、`/board`）回 `index.html`。
+
+- `src/worker.py`：Worker 進入點（`wrangler.jsonc` 的 `main`）。
+- `src/readyyet/worker_app.py`：第一個請求時從 `env` 取得 D1 binding（`env.DB`）、Worker secret `READYYET_SECRET_KEY` 與 `READYYET_SECURE_COOKIES`（與本機 app 的環境變數同名），並開啟 `behind_cloudflare`（Claim 次數限制採用 `CF-Connecting-IP`）。
+- `src/readyyet/db/d1.py`：D1 adapter，實作與 SQLite 相同的 `Database` 介面，執行 `db/sql.py` 的同一份參數化 SQL（ADR 0001）；D1 的「UNIQUE constraint failed」錯誤轉成 `UniqueViolation`。
+- 密碼：Workers 的 Pyodide 沒有 `hashlib.pbkdf2_hmac`，所以 `passwords.py` 在那裡改用 WebCrypto（`crypto.subtle`），同樣是 PBKDF2-SHA256、100,000 次，算出的位元組相同，兩邊的雜湊可以互通。
+- Seed：D1 在 Worker 外沒有 driver，所以 `uv run seed-d1` 把同一份 seed 寫成 SQL 檔（預設 `seed-d1.sql`，已 gitignore），再用 `wrangler d1 execute --file` 執行。檔案會先刪除並重建所有資料表。
+- Secret 不放在程式碼或 repo：部署時用 `wrangler secret put`，本機用 `.dev.vars`（已 gitignore）。
+
+### 本機執行（`wrangler dev` + 本機 D1）
+
+需要 uv 與 Node.js（`npx`）。不需要 Cloudflare 帳號。
+
+```sh
+(cd frontend && npm ci && npm run build)          # 產生 frontend/dist
+printf 'READYYET_SECRET_KEY=%s\nREADYYET_SECURE_COOKIES=0\n' "$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')" > .dev.vars
+READYYET_DEMO_PASSWORD=<示範密碼> uv run seed-d1   # 不設定時會隨機產生並印出密碼
+uvx --from workers-py pywrangler d1 execute readyyet --local --file seed-d1.sql
+uvx --from workers-py pywrangler dev               # http://localhost:8787
+```
+
+本機 D1 存在 `.wrangler/state`，重新啟動後資料還在；要重來就再跑一次 `d1 execute ... --file seed-d1.sql`。
+
+### 煙霧測試結果（2026-12-13，wrangler 4.173.1、pywrangler 1.17.10，本機 D1）
+
+用 curl 對 `http://localhost:8787` 執行，Vendor 與 Customer 各用一個 cookie jar（`v.jar`、`c.jar`）。示範密碼以 `READYYET_DEMO_PASSWORD` 設定。
+
+| # | 步驟 | 指令（摘要） | 實際結果 |
+| --- | --- | --- | --- |
+| 1 | 健康檢查 | `GET /api/health` | 200 `{"status":"ok"}` |
+| 2 | 前端與文件路由 | `GET /`、`/docs`、`/openapi.json`、`/claim/abc` | 200 HTML、200 HTML（Swagger）、200 JSON、200 HTML（SPA） |
+| 3 | 錯誤密碼 | `POST /api/vendor/sign-in` `{"login":"oyster","password":"wrong"}` | 401 `invalid_credentials` |
+| 4 | Vendor 登入 | `POST /api/vendor/sign-in`（正確密碼，`-c v.jar`） | 200 `{"id":1,"display_name":"阿婆蚵仔煎"}`；`Set-Cookie: ry_vendor_session=…; HttpOnly; Max-Age=86400; Path=/; SameSite=lax`（`.dev.vars` 設定不加 Secure，所以沒有 Secure；當時的變數名稱是 `COOKIE_SECURE`，之後改名為 `READYYET_SECURE_COOKIES`） |
+| 5 | 發 Ticket（兩張） | `POST /api/vendor/tickets` ×2 | 201，號碼 1 與 2，`state: waiting`、`claimed: false`，附 `claim_url` |
+| 6 | **被拒絕的移動** | `POST /api/vendor/tickets/2/ready`（2 號尚未被 Claim） | **409** `move_not_allowed`「Only a Waiting Ticket that a Customer has Claimed can be marked Ready.」 |
+| 7 | Customer Claim 1 號 | `POST /api/claims` `{"code":"<claim_url 的 code>"}`（`-c c.jar`） | 200 `{"market_id":1,"ticket_id":1}`，設定 `ry_board_1` cookie |
+| 8 | 看 Board | `GET /api/markets/1/board` | 200，1 號 `waiting`（阿婆蚵仔煎），Map 有該 Vendor 的 pin |
+| 9 | 標記可取餐 | `POST /api/vendor/tickets/1/ready` | 200 `state: ready`、`claimed: true` |
+| 10 | Board 顯示 Ready | `GET /api/markets/1/board` | 1 號 `ready` |
+| 11 | 標記已取餐 | `POST /api/vendor/tickets/1/collected` | 200 `state: collected` |
+| 12 | Board 顯示 Collected | `GET /api/markets/1/board` | 1 號 `collected` |
+| 13 | 沒有 Board cookie | `GET /api/markets/1/board`（不帶 cookie） | 401 `no_board` |
+| 14 | 不存在的 Claim code | `POST /api/claims` `{"code":"nope"}` | 404 `unknown_code` |
+| 15 | 同時發 6 張 Ticket | 6 個並行的 `POST /api/vendor/tickets` | 全部 201，號碼 3–8 不重複 |
+
+全部符合預期。`wrangler dev` 的終端機每個請求印一行 `readyyet.request METHOD ROUTE STATUS [vendor:id]`，不含 token 或 Claim code。
+
+### 部署到 Cloudflare（尚未執行，需要你的帳號）
+
+```sh
+npx wrangler login
+npx wrangler d1 create readyyet          # 把印出的 database_id 貼到 wrangler.jsonc
+uvx --from workers-py pywrangler secret put READYYET_SECRET_KEY    # 貼上一組隨機字串
+READYYET_DEMO_PASSWORD=<示範密碼> uv run seed-d1
+uvx --from workers-py pywrangler d1 execute readyyet --remote --file seed-d1.sql
+(cd frontend && npm ci && npm run build)
+uvx --from workers-py pywrangler deploy  # 網址為 https://readyyet.<你的子網域>.workers.dev
+```
+
+`wrangler.jsonc` 的 `vars` 已設定 `READYYET_SECURE_COOKIES=1`，部署後 cookie 都帶 Secure（`*.workers.dev` 是 HTTPS）。
+
+免費方案的限制：每個請求 10 ms CPU（D1 與網路等待不算；密碼雜湊走 WebCrypto 原生實作），每天 100,000 個請求。Board 每 5 秒更新一次，一個開著的 Board 每小時約 720 個請求，所以每天約可撐 140 個 Board 小時（假設：只算 Board 的更新請求，不含 Vendor 畫面每 5 秒的更新與其他操作；未實測），示範用足夠。實際部署後的 CPU 用量尚未量測。
+
+## 專案結構（給開發者）
+
+```
+src/readyyet/
+  app.py         create_app()：掛上 router、錯誤處理、請求紀錄、前端
+  config.py      Settings：從環境變數讀設定
+  cli.py         `uv run serve`、`uv run seed` 與 `uv run seed-d1`
+  errors.py      唯一的錯誤格式 ErrorResponse {code, message, field} 與 ApiError
+  logging.py     請求紀錄：只記 method、route 樣板、status（不記 token、cookie、路徑參數）；route_template() 也供 errors.py 使用
+  frontend.py    提供 frontend/dist 的檔案，其他非 /api 路徑回 index.html
+  deps.py        FastAPI dependency（StoreDep / get_store、get_clock：取得現在時間，測試可替換）
+  ticket_rules.py Ticket 規則（純函式、無 I/O）：Market day、號碼分配、狀態轉換表
+  auth.py        Vendor 登入、session cookie、CurrentVendor、token 雜湊
+  claims.py      Claim 與它建立的 Board：Board token 與 cookie、CurrentBoard
+  claim_limit.py Claim 次數限制（見上方「Claim 次數限制」）
+  worker_app.py  Cloudflare Python Worker 版的 app：從 env 取得 D1 binding 與設定
+  routers/       每個功能一個 APIRouter，前綴 /api
+  db/
+    sql.py       所有 SQL 都在這裡（SQLite 與 D1 共用同一份）
+    database.py  非同步的 Database 介面（adapter 要實作的方法）與共用的 UniqueViolation 轉換
+    sqlite.py    SQLite adapter
+    d1.py        Cloudflare D1 adapter（Worker 上使用）
+    sql_file.py  把 seed 寫成給 D1 執行的 SQL 檔（ADR 0001 的例外，見該 ADR）
+    store.py     Store：API 需要的資料操作，用 sql.py 的語句組成
+  seed.py        示範資料
+  passwords.py   PBKDF2-SHA256 密碼雜湊
+src/worker.py    Cloudflare Worker 進入點（wrangler.jsonc 的 main）
+frontend/        React + TypeScript + Vite + Tailwind CSS
+tests/           pytest：對 app 送 HTTP 請求，每個測試一個新的、已 seed 的 SQLite
+```
+
+前端開發時可另開 `cd frontend && npm run dev`，Vite 會把 `/api` 轉給執行中的 `uv run serve`。
+
+- 新增功能：在 `routers/` 加一個 `APIRouter(prefix="/api/...")`，在 `app.py` 用 `app.include_router()` 掛上；錯誤一律 `raise ApiError(status, code, message)`，並用 `responses=error_responses(401, 404, ...)` 寫進 OpenAPI。
+- 新增查詢：SQL 寫在 `db/sql.py`，值一律用 `?` 參數綁定，再在 `Store` 加一個方法。router 不直接寫 SQL。
+- 測試：fixture `client`（`httpx.AsyncClient`）與 `seeded`（示範 Vendor 的 `login` / `password`）見 `tests/conftest.py`；`new_client()` 給另一支手機（自己的 cookie）。測試只看狀態碼、回應內容與 cookie。
+- 時間：fixture `clock` 透過 `app.dependency_overrides[get_clock]` 換成可手動設定的時鐘（預設 2026-12-12 19:00 台北時間），例如 `clock.set_local("2026-12-13 00:30")`。
+- 號碼分配不用 transaction（D1 不支援）：先算出下一個號碼再 INSERT，若撞到部分唯一索引 `tickets_live_number` 就重算再試。

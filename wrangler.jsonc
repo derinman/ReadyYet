@@ -1,0 +1,28 @@
+// Cloudflare Python Worker + D1 + Static Assets. See README「Cloudflare 部署（D1）」.
+{
+  "name": "readyyet",
+  "main": "src/worker.py",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["python_workers"],
+  "assets": {
+    "directory": "./frontend/dist",
+    "not_found_handling": "single-page-application",
+    // Only these paths reach Python; everything else is the built front end.
+    "run_worker_first": ["/api/*", "/docs", "/docs/*", "/openapi.json"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "readyyet",
+      // Local `wrangler dev` works with this placeholder. Before deploying,
+      // replace it with the id printed by `npx wrangler d1 create readyyet`.
+      "database_id": "00000000-0000-0000-0000-000000000000"
+    }
+  ],
+  // Not secret. READYYET_SECRET_KEY is a Worker secret
+  // (`wrangler secret put READYYET_SECRET_KEY`); for `wrangler dev` put
+  // READYYET_SECRET_KEY and READYYET_SECURE_COOKIES=0 in .dev.vars (gitignored).
+  "vars": { "READYYET_SECURE_COOKIES": "1" },
+  "secrets": { "required": ["READYYET_SECRET_KEY"] },
+  "observability": { "enabled": true }
+}
