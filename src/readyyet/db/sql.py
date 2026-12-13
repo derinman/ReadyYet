@@ -91,3 +91,20 @@ INSERT_VENDOR = """
     VALUES (?, ?, ?, ?, ?, ?)
     RETURNING id
 """
+
+SELECT_VENDOR_BY_LOGIN = """
+    SELECT id, market_id, display_name, password_hash FROM vendors WHERE login = ?
+"""
+
+INSERT_VENDOR_SESSION = """
+    INSERT INTO vendor_sessions (token_hash, vendor_id, expires_at) VALUES (?, ?, ?)
+"""
+
+# Times are UTC ISO-8601 strings of one fixed format, so text comparison orders them.
+SELECT_SESSION_VENDOR = """
+    SELECT v.id, v.market_id, v.display_name
+    FROM vendor_sessions s JOIN vendors v ON v.id = s.vendor_id
+    WHERE s.token_hash = ? AND s.expires_at > ?
+"""
+
+DELETE_VENDOR_SESSION = "DELETE FROM vendor_sessions WHERE token_hash = ?"

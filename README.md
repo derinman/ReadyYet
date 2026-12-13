@@ -27,8 +27,8 @@
 | 變數 | 預設 | 用途 |
 | --- | --- | --- |
 | `READYYET_DB_PATH` | `./readyyet.db` | SQLite 檔案位置 |
-| `READYYET_SECRET_KEY` | 每次啟動隨機產生 | 簽章用金鑰（部署時必填） |
-| `READYYET_SECURE_COOKIES` | `0` | 設為 `1` 時 cookie 加上 Secure（部署時使用） |
+| `READYYET_SECRET_KEY` | 每次啟動隨機產生 | Vendor session token 雜湊用的金鑰（部署時必填；未設定時，重新啟動後 Vendor 要重新登入） |
+| `READYYET_SECURE_COOKIES` | `0` | 設為 `1` 時 cookie（如 Vendor session cookie `ry_vendor_session`）加上 Secure。部署在 HTTPS 時設為 `1`；不看請求是 http 或 https |
 | `READYYET_DEMO_PASSWORD` | 無 | seed 時所有 Vendor 共用的示範密碼 |
 | `READYYET_HOST` / `READYYET_PORT` | `127.0.0.1` / `8000` | 啟動位址 |
 | `READYYET_SKIP_BUILD` | 無 | 設為 `1` 時 `uv run serve` 不重新建置前端 |

@@ -10,7 +10,7 @@ from readyyet.db.sqlite import SqliteDatabase
 from readyyet.errors import install_error_handlers, install_error_schema
 from readyyet.frontend import frontend_fallback
 from readyyet.logging import RequestLogMiddleware
-from readyyet.routers import health
+from readyyet.routers import health, vendor_auth
 
 
 def create_app(settings: Settings, db: Database | None = None) -> FastAPI:
@@ -38,6 +38,7 @@ def create_app(settings: Settings, db: Database | None = None) -> FastAPI:
     install_error_handlers(app)
     install_error_schema(app)
     app.include_router(health.router)
+    app.include_router(vendor_auth.router)
 
     app.router.default = frontend_fallback(settings.static_dir)
     return app
