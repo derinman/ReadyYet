@@ -159,45 +159,6 @@ Customer 沒掃 QR code 時，系統無法通知他，所以 Vendor 必須喊號
 
 ## Cloudflare 部署（D1）
 
-由 RY_9 補上。
-
-## 專案結構（給開發者）
-
-```
-src/readyyet/
-  app.py         create_app()：掛上 router、錯誤處理、請求紀錄、前端
-  config.py      Settings：從環境變數讀設定
-  cli.py         `uv run serve` 與 `uv run seed`
-  errors.py      唯一的錯誤格式 ErrorResponse {code, message, field} 與 ApiError
-  logging.py     請求紀錄：只記 method、route 樣板、status（不記 token、cookie、路徑參數）
-  frontend.py    提供 frontend/dist 的檔案，其他非 /api 路徑回 index.html
-  deps.py        FastAPI dependency（get_store、get_clock：取得現在時間，測試可替換）
-  ticket_rules.py Ticket 規則（純函式、無 I/O）：Market day、號碼分配、狀態轉換表
-  auth.py        Vendor 登入、session cookie、CurrentVendor、token 雜湊
-  boards.py      Claim 與 Board 的邏輯
-  claim_limit.py Claim 次數限制（見上方「Claim 次數限制」）
-  routers/       每個功能一個 APIRouter，前綴 /api
-  db/
-    sql.py       所有 SQL 都在這裡（SQLite 與 D1 共用同一份）
-    database.py  非同步的 Database 介面（adapter 要實作的方法）
-    sqlite.py    SQLite adapter
-    store.py     Store：API 需要的資料操作，用 sql.py 的語句組成
-  seed.py        示範資料
-  passwords.py   PBKDF2-SHA256 密碼雜湊
-frontend/        React + TypeScript + Vite + Tailwind CSS
-tests/           pytest：對 app 送 HTTP 請求，每個測試一個新的、已 seed 的 SQLite
-```
-
-前端開發時可另開 `cd frontend && npm run dev`，Vite 會把 `/api` 轉給執行中的 `uv run serve`。
-
-- 新增功能：在 `routers/` 加一個 `APIRouter(prefix="/api/...")`，在 `app.py` 用 `app.include_router()` 掛上；錯誤一律 `raise ApiError(status, code, message)`，並用 `responses=error_responses(401, 404, ...)` 寫進 OpenAPI。
-- 新增查詢：SQL 寫在 `db/sql.py`，值一律用 `?` 參數綁定，再在 `Store` 加一個方法。router 不直接寫 SQL。
-- 測試：fixture `client`（`httpx.AsyncClient`）與 `seeded`（示範 Vendor 的 `login` / `password`）見 `tests/conftest.py`；`new_client()` 給另一支手機（自己的 cookie）。測試只看狀態碼、回應內容與 cookie。
-- 時間：fixture `clock` 透過 `app.dependency_overrides[get_clock]` 換成可手動設定的時鐘（預設 2026-12-12 19:00 台北時間），例如 `clock.set_local("2026-12-13 00:30")`。
-- 號碼分配不用 transaction（D1 不支援）：先算出下一個號碼再 INSERT，若撞到部分唯一索引 `tickets_live_number` 就重算再試。
-
-## Cloudflare 部署（D1）
-
 同一個 FastAPI app 也能跑在 Cloudflare Python Workers + D1（免費方案）。只有 `/api/*`、`/docs`、`/openapi.json` 會進到 Python；前端（`frontend/dist`）由 Workers Static Assets 直接提供，其他路徑（例如 `/claim/<code>`、`/board`）回 `index.html`。
 
 - `src/worker.py`：Worker 進入點（`wrangler.jsonc` 的 `main`）。
@@ -260,3 +221,38 @@ uvx --from workers-py pywrangler deploy  # 網址為 https://readyyet.<你的子
 `wrangler.jsonc` 的 `vars` 已設定 `COOKIE_SECURE=1`，部署後 cookie 都帶 Secure（`*.workers.dev` 是 HTTPS）。
 
 免費方案的限制：每個請求 10 ms CPU（D1 與網路等待不算；密碼雜湊走 WebCrypto 原生實作），每天 100,000 個請求。Board 每 5 秒更新一次，一個開著的 Board 每小時約 720 個請求，所以每天約可撐 140 個 Board 小時，示範用足夠。實際部署後的 CPU 用量尚未量測。
+
+## 專案結構（給開發者）
+
+```
+src/readyyet/
+  app.py         create_app()：掛上 router、錯誤處理、請求紀錄、前端
+  config.py      Settings：從環境變數讀設定
+  cli.py         `uv run serve` 與 `uv run seed`
+  errors.py      唯一的錯誤格式 ErrorResponse {code, message, field} 與 ApiError
+  logging.py     請求紀錄：只記 method、route 樣板、status（不記 token、cookie、路徑參數）
+  frontend.py    提供 frontend/dist 的檔案，其他非 /api 路徑回 index.html
+  deps.py        FastAPI dependency（get_store、get_clock：取得現在時間，測試可替換）
+  ticket_rules.py Ticket 規則（純函式、無 I/O）：Market day、號碼分配、狀態轉換表
+  auth.py        Vendor 登入、session cookie、CurrentVendor、token 雜湊
+  boards.py      Claim 與 Board 的邏輯
+  claim_limit.py Claim 次數限制（見上方「Claim 次數限制」）
+  routers/       每個功能一個 APIRouter，前綴 /api
+  db/
+    sql.py       所有 SQL 都在這裡（SQLite 與 D1 共用同一份）
+    database.py  非同步的 Database 介面（adapter 要實作的方法）
+    sqlite.py    SQLite adapter
+    store.py     Store：API 需要的資料操作，用 sql.py 的語句組成
+  seed.py        示範資料
+  passwords.py   PBKDF2-SHA256 密碼雜湊
+frontend/        React + TypeScript + Vite + Tailwind CSS
+tests/           pytest：對 app 送 HTTP 請求，每個測試一個新的、已 seed 的 SQLite
+```
+
+前端開發時可另開 `cd frontend && npm run dev`，Vite 會把 `/api` 轉給執行中的 `uv run serve`。
+
+- 新增功能：在 `routers/` 加一個 `APIRouter(prefix="/api/...")`，在 `app.py` 用 `app.include_router()` 掛上；錯誤一律 `raise ApiError(status, code, message)`，並用 `responses=error_responses(401, 404, ...)` 寫進 OpenAPI。
+- 新增查詢：SQL 寫在 `db/sql.py`，值一律用 `?` 參數綁定，再在 `Store` 加一個方法。router 不直接寫 SQL。
+- 測試：fixture `client`（`httpx.AsyncClient`）與 `seeded`（示範 Vendor 的 `login` / `password`）見 `tests/conftest.py`；`new_client()` 給另一支手機（自己的 cookie）。測試只看狀態碼、回應內容與 cookie。
+- 時間：fixture `clock` 透過 `app.dependency_overrides[get_clock]` 換成可手動設定的時鐘（預設 2026-12-12 19:00 台北時間），例如 `clock.set_local("2026-12-13 00:30")`。
+- 號碼分配不用 transaction（D1 不支援）：先算出下一個號碼再 INSERT，若撞到部分唯一索引 `tickets_live_number` 就重算再試。
