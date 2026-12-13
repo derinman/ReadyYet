@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Path, Request, Response
 from pydantic import BaseModel, Field
 
-from readyyet import boards
+from readyyet import boards, claim_limit
 from readyyet.boards import CurrentBoard
 from readyyet.db import Row, Store
 from readyyet.deps import Clock, get_clock, get_store
@@ -53,8 +53,10 @@ def _board_ticket(row: Row) -> BoardTicket:
     "Claim in a Market creates the Board and sets its httpOnly cookie "
     "`ry_board_<market_id>`; later Claims there use the same Board. Claiming a Ticket "
     "already on this Board succeeds and changes nothing. 404 for an unknown code; 409 "
-    "`already_claimed` if another Board holds it, `ticket_closed` if it was Cancelled.",
-    responses=error_responses(404, 409),
+    "`already_claimed` if another Board holds it, `ticket_closed` if it was Cancelled. 429 `too_many_claims` after "
+    f"{claim_limit.LIMIT} unknown codes from one client address within "
+    f"{int(claim_limit.WINDOW.total_seconds() // 60)} minutes.",
+    responses=error_responses(404, 409, 429),
 )
 async def claim(
     body: ClaimIn,
@@ -63,7 +65,14 @@ async def claim(
     store: Annotated[Store, Depends(get_store)],
     clock: Annotated[Clock, Depends(get_clock)],
 ) -> ClaimOut:
-    claimed = await boards.claim(request, response, store, body.code, clock.now())
+    now = clock.now()
+    await claim_limit.check(request, store, now)
+    try:
+        claimed = await boards.claim(request, response, store, body.code, now)
+    except ApiError as error:
+        if error.error.code == "unknown_code":
+            await claim_limit.record_failure(request, store, now)
+        raise
     return ClaimOut(market_id=claimed.board.market_id, ticket_id=claimed.ticket_id)
 
 
