@@ -5,7 +5,6 @@ applied, and an HTTP client pointed at an app that uses it. Tests talk to the
 app only over HTTP and assert only on what a client can see.
 """
 
-import secrets
 from collections.abc import AsyncIterator, Iterator
 from datetime import datetime
 from pathlib import Path
@@ -17,7 +16,6 @@ from fastapi import FastAPI
 
 from readyyet.app import create_app
 from readyyet.config import Settings
-from readyyet.db import Store
 from readyyet.db.sqlite import SqliteDatabase
 from readyyet.deps import get_clock
 from readyyet.seed import SeedResult, seed_demo
@@ -89,27 +87,6 @@ def clock(app: FastAPI) -> Iterator[FakeClock]:
     app.dependency_overrides[get_clock] = lambda: fake
     yield fake
     app.dependency_overrides.pop(get_clock, None)
-
-
-@pytest.fixture
-def earlier_tickets(db: SqliteDatabase):
-    """Arrange Tickets a Vendor issued earlier, in any state, on a Market day
-    (default 2026-12-12, the `clock` default). Only for states no HTTP route can
-    reach yet; assertions still go through HTTP."""
-    store = Store(db)
-
-    async def add(vendor_id: int, *numbers_and_states: tuple[int, str], market_day="2026-12-12"):
-        for number, state in numbers_and_states:
-            await store.add_ticket(
-                vendor_id=vendor_id,
-                market_day=market_day,
-                number=number,
-                claim_code_hash=secrets.token_hex(16),
-                now="2026-12-12T10:00:00.000000Z",
-                state=state,
-            )
-
-    return add
 
 
 @pytest.fixture

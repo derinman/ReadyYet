@@ -3,8 +3,6 @@ Vendor the Customer holds a live (Waiting or Ready) Ticket from."""
 
 import pytest
 
-from readyyet.db import Database
-
 pytestmark = pytest.mark.usefixtures("clock")
 
 # The demo seed's Map picture and pins (fractions of the picture's width, height).
@@ -74,15 +72,12 @@ async def test_one_pin_per_vendor_the_customer_holds_a_ticket_from(
     ]
 
 
-@pytest.fixture
-def move_ticket(db: Database):
-    """Arrange a Ticket's state directly, for moves no HTTP route makes yet (RY_6
-    adds them). Assertions still go through HTTP."""
-
-    async def move(ticket_id: int, state: str) -> None:
-        await db.execute("UPDATE tickets SET state = ? WHERE id = ?", (state, ticket_id))
-
-    return move
+async def move_to(vendor_client, ticket_id: int, state: str) -> None:
+    """Bring a Claimed Waiting Ticket to `state` through the Vendor's move routes."""
+    path = {"ready": ["ready"], "collected": ["ready", "collected"], "cancelled": ["cancelled"]}
+    for target in path[state]:
+        response = await vendor_client.post(f"/api/vendor/tickets/{ticket_id}/{target}")
+        assert response.status_code == 200
 
 
 @pytest.mark.parametrize(
@@ -90,12 +85,12 @@ def move_ticket(db: Database):
     [("ready", True), ("collected", False), ("cancelled", False)],
 )
 async def test_pins_only_for_vendors_with_a_live_ticket(
-    client, oyster, new_client, seeded, move_ticket, state, has_pin
+    client, oyster, new_client, seeded, state, has_pin
 ):
     chicken = await signed_in(new_client(), seeded.vendors[1])
     await claim_from(client, oyster)
     chicken_ticket = await claim_from(client, chicken)
-    await move_ticket(chicken_ticket, state)
+    await move_to(chicken, chicken_ticket, state)
 
     pins = (await board_map(client, seeded.market_id))["pins"]
 

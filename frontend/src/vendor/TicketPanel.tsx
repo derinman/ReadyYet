@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { ApiError } from "../api";
-import { ticketsApi, type IssuedTicket, type Ticket } from "./api";
+import { ticketsApi, type IssuedTicket, type Move, type Ticket } from "./api";
 import QrCode from "./QrCode";
 
 type Issue =
@@ -21,6 +21,30 @@ const STATE_LABEL: Record<Ticket["state"], string> = {
   cancelled: "已取消",
 };
 
+const MOVE_LABEL: Record<Move, string> = {
+  ready: "可取餐",
+  collected: "已取餐",
+  cancelled: "取消",
+};
+
+const MOVE_REFUSED: Record<Move, string> = {
+  ready: "只有已被 Customer 認領、還在等待中的 Ticket 才能標為可取餐。未認領的請喊號。",
+  collected: "只有可取餐的 Ticket 才能標為已取餐。",
+  cancelled: "只有等待中或可取餐的 Ticket 才能取消。",
+};
+
+/** The moves to offer for a Ticket in this state (the server has the last word). */
+function movesFor(ticket: Ticket): Move[] {
+  if (ticket.state === "waiting") return ["ready", "cancelled"];
+  if (ticket.state === "ready") return ["collected", "cancelled"];
+  return [];
+}
+
+type Moving =
+  | { kind: "idle" }
+  | { kind: "moving"; id: number }
+  | { kind: "refused"; id: number; number: number; message: string };
+
 function failureMessage(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.status === 0) return "無法連線到伺服器。請改用喊號，並稍後再試。";
@@ -34,6 +58,7 @@ function failureMessage(error: unknown): string {
 export default function TicketPanel({ onSignedOut }: { onSignedOut: () => void }) {
   const [issue, setIssue] = useState<Issue>({ kind: "idle" });
   const [list, setList] = useState<List>({ kind: "loading" });
+  const [moving, setMoving] = useState<Moving>({ kind: "idle" });
 
   const handle = useCallback(
     (error: unknown) => {
@@ -64,6 +89,21 @@ export default function TicketPanel({ onSignedOut }: { onSignedOut: () => void }
     } catch (error) {
       setIssue({ kind: "failed", message: handle(error) });
     }
+  }
+
+  async function moveTicket(ticket: Ticket, move: Move) {
+    setMoving({ kind: "moving", id: ticket.id });
+    try {
+      await ticketsApi.move(ticket.id, move);
+      setMoving({ kind: "idle" });
+    } catch (error) {
+      const message =
+        error instanceof ApiError && error.code === "move_not_allowed"
+          ? MOVE_REFUSED[move]
+          : handle(error);
+      setMoving({ kind: "refused", id: ticket.id, number: ticket.number, message });
+    }
+    void refresh();
   }
 
   return (
@@ -110,6 +150,11 @@ export default function TicketPanel({ onSignedOut }: { onSignedOut: () => void }
             無法載入：{list.message}
           </p>
         )}
+        {moving.kind === "refused" && (
+          <p role="alert" className="rounded-xl border border-red-400 p-3 text-red-300">
+            {moving.number} 號無法變更：{moving.message}
+          </p>
+        )}
         {list.kind === "loaded" && list.tickets.length === 0 && (
           <p className="text-neutral-400">還沒有進行中的 Ticket。</p>
         )}
@@ -118,14 +163,34 @@ export default function TicketPanel({ onSignedOut }: { onSignedOut: () => void }
             {list.tickets.map((ticket) => (
               <li
                 key={ticket.id}
-                className="flex items-center justify-between rounded-xl border border-neutral-700 px-4 py-3"
+                className="flex flex-col gap-3 rounded-xl border border-neutral-700 px-4 py-3"
               >
-                <span className="text-3xl font-bold tabular-nums">{ticket.number}</span>
-                <span className="flex flex-col items-end text-sm">
-                  <span>{STATE_LABEL[ticket.state]}</span>
-                  <span className={ticket.claimed ? "text-emerald-300" : "text-amber-300"}>
-                    {ticket.claimed ? "已認領" : "未認領（需喊號）"}
+                <span className="flex items-center justify-between">
+                  <span className="text-3xl font-bold tabular-nums">{ticket.number}</span>
+                  <span className="flex flex-col items-end text-sm">
+                    <span>{STATE_LABEL[ticket.state]}</span>
+                    <span className={ticket.claimed ? "text-emerald-300" : "text-amber-300"}>
+                      {ticket.claimed ? "已認領" : "未認領（需喊號）"}
+                    </span>
                   </span>
+                </span>
+                <span className="grid grid-cols-2 gap-2">
+                  {movesFor(ticket).map((move) => (
+                    <button
+                      key={move}
+                      onClick={() => moveTicket(ticket, move)}
+                      disabled={moving.kind === "moving" && moving.id === ticket.id}
+                      aria-label={`${ticket.number} 號${MOVE_LABEL[move]}`}
+                      className={
+                        "min-h-12 rounded-lg font-semibold disabled:opacity-60 " +
+                        (move === "cancelled"
+                          ? "border border-neutral-600 text-neutral-300"
+                          : "bg-emerald-500 text-neutral-950 active:bg-emerald-400")
+                      }
+                    >
+                      {MOVE_LABEL[move]}
+                    </button>
+                  ))}
                 </span>
               </li>
             ))}

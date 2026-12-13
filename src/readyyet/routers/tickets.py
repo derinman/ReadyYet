@@ -4,7 +4,7 @@ import secrets
 from datetime import datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Path, Query, Request
 from pydantic import BaseModel, Field
 
 from readyyet import ticket_rules
@@ -118,3 +118,88 @@ async def list_tickets(
     states = (state, state) if state else ticket_rules.LIVE_STATES
     rows = await store.vendor_tickets(vendor_id=vendor.id, market_day=day, states=states)
     return [_ticket_out(r) for r in rows]
+
+
+TicketId = Annotated[int, Path(description="The Ticket's id.")]
+
+_REFUSED = {
+    ticket_rules.READY: "Only a Waiting Ticket that a Customer has Claimed can be marked Ready.",
+    ticket_rules.COLLECTED: "Only a Ready Ticket can be marked Collected.",
+    ticket_rules.CANCELLED: "Only a Waiting or Ready Ticket can be Cancelled.",
+}
+
+
+async def _own_ticket(store: Store, vendor: Vendor, ticket_id: int) -> Row:
+    """The Ticket if it is this Vendor's: 404 if unknown, 403 if another Vendor's."""
+    row = await store.ticket(ticket_id)
+    if row is None:
+        raise ApiError(404, "ticket_not_found", "No such Ticket.")
+    if row["vendor_id"] != vendor.id:
+        raise ApiError(403, "not_your_ticket", "This Ticket belongs to another Vendor.")
+    return row
+
+
+@router.get(
+    "/{ticket_id}",
+    response_model=TicketOut,
+    summary="One of my Tickets",
+    description="Any state, any day. 403 for another Vendor's Ticket, 404 for an unknown one.",
+    responses=error_responses(401, 403, 404),
+)
+async def get_ticket(
+    ticket_id: TicketId, vendor: CurrentVendor, store: Annotated[Store, Depends(get_store)]
+) -> TicketOut:
+    return _ticket_out(await _own_ticket(store, vendor, ticket_id))
+
+
+async def _move(
+    store: Store, vendor: Vendor, ticket_id: int, target: str, now: datetime
+) -> TicketOut:
+    ticket = await _own_ticket(store, vendor, ticket_id)
+    current, claimed = ticket["state"], ticket["board_id"] is not None
+    if ticket_rules.can_move(current, target, claimed=claimed):
+        row = await store.move_ticket(
+            ticket_id=ticket_id,
+            vendor_id=vendor.id,
+            current=current,
+            target=target,
+            needs_claim=ticket_rules.MOVES[(current, target)],
+            now=iso(now),
+        )
+        if row is not None:
+            return _ticket_out(row)
+        # Another request moved it between our read and our update.
+    raise ApiError(409, "move_not_allowed", _REFUSED[target])
+
+
+def _move_route(target: str, summary: str, description: str):
+    async def move(
+        ticket_id: TicketId,
+        vendor: CurrentVendor,
+        store: Annotated[Store, Depends(get_store)],
+        clock: Annotated[Clock, Depends(get_clock)],
+    ) -> TicketOut:
+        return await _move(store, vendor, ticket_id, target, clock.now())
+
+    move.__name__ = f"mark_{target}"
+    router.add_api_route(
+        f"/{{ticket_id}}/{target}",
+        move,
+        methods=["POST"],
+        response_model=TicketOut,
+        summary=summary,
+        description=description
+        + " Returns the updated Ticket. 409 `move_not_allowed` for any other move "
+        "(the Ticket is left unchanged), 403 for another Vendor's Ticket, 404 for an "
+        "unknown one.",
+        responses=error_responses(401, 403, 404, 409),
+    )
+
+
+_move_route(
+    ticket_rules.READY,
+    "Mark a Ticket Ready",
+    "Waiting -> Ready, only once a Customer has Claimed it; their Board shows it Ready.",
+)
+_move_route(ticket_rules.COLLECTED, "Mark a Ticket Collected", "Ready -> Collected.")
+_move_route(ticket_rules.CANCELLED, "Cancel a Ticket", "Waiting or Ready -> Cancelled.")
