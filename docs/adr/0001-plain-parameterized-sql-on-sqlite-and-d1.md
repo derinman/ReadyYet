@@ -1,0 +1,12 @@
+# Plain parameterized SQL on SQLite and D1, no ORM
+
+ReadyYet stores its data in SQL: SQLite when run locally and Cloudflare D1 when deployed. Both speak the same SQLite dialect, so the back end talks to them through one small data-access layer that runs plain parameterized SQL. No ORM is used.
+
+The rules that matter most are relational and concurrent: a Vendor never hands out a number already in use, a Ticket moves only along allowed states, and only its own Vendor moves it. SQL enforces these in the database itself, with a partial unique index over a Vendor's Waiting and Ready Tickets (numbers start again after 999, so only live Tickets must differ) and with conditional updates (`UPDATE … WHERE id = ? AND vendor_id = ? AND state = 'waiting'`) that check owner, state and move in one atomic step. A document store such as MongoDB could do this too, but would put the rules in application code and need a second hosted service, since Cloudflare offers no document database.
+
+An ORM (SQLAlchemy, SQLModel) was rejected because neither runs on D1, so it would rule out the Cloudflare deployment. Plain SQL also makes the injection defence plain to see: every value is bound as a parameter, never formatted into the query text.
+
+## Consequences
+
+- Queries are written by hand, so the data-access layer carries the tests for each one.
+- Moving to an ORM later means rewriting the data-access layer, not the rules above it.
