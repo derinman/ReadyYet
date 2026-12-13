@@ -174,6 +174,14 @@ SELECT_BOARD_TICKETS = _BOARD_TICKET_COLUMNS + " WHERE t.board_id = ? ORDER BY t
 
 SELECT_BOARD_TICKET = _BOARD_TICKET_COLUMNS + " WHERE t.board_id = ? AND t.id = ?"
 
+# Map pins for a Board: one per Vendor it holds a live (Waiting or Ready) Ticket from.
+SELECT_BOARD_PINS = """
+    SELECT DISTINCT v.id AS vendor_id, v.display_name AS vendor_name, v.pin_x AS x, v.pin_y AS y
+    FROM tickets t JOIN vendors v ON v.id = t.vendor_id
+    WHERE t.board_id = ? AND t.state IN ('waiting', 'ready')
+    ORDER BY v.id
+"""
+
 # Claim limit (claim_limit.py): unknown Claim codes per client key per window.
 SELECT_CLAIM_FAILURES = """
     SELECT count FROM claim_attempts WHERE key = ? AND window_start = ?

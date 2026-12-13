@@ -123,6 +123,10 @@ class Store:
         """id, number, state, vendor_id and vendor_name of each Ticket on the Board."""
         return await self.db.fetch_all(sql.SELECT_BOARD_TICKETS, (board_id,))
 
+    async def board_pins(self, board_id: int) -> list[Row]:
+        """vendor_id, vendor_name and pin x, y of each Vendor on the Board's Map."""
+        return await self.db.fetch_all(sql.SELECT_BOARD_PINS, (board_id,))
+
     async def board_ticket(self, *, board_id: int, ticket_id: int) -> Row | None:
         return await self.db.fetch_one(sql.SELECT_BOARD_TICKET, (board_id, ticket_id))
 
