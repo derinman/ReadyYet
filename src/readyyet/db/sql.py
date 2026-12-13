@@ -141,3 +141,35 @@ SELECT_VENDOR_TICKETS = """
     WHERE vendor_id = ? AND market_day = ? AND state IN (?, ?)
     ORDER BY id DESC
 """
+
+# The Ticket a Claim code belongs to, with its Vendor's Market.
+SELECT_TICKET_BY_CLAIM_CODE = """
+    SELECT t.id, t.state, t.board_id, v.market_id
+    FROM tickets t JOIN vendors v ON v.id = t.vendor_id
+    WHERE t.claim_code_hash = ?
+"""
+
+INSERT_BOARD = """
+    INSERT INTO boards (market_id, token_hash, created_at) VALUES (?, ?, ?)
+    RETURNING id
+"""
+
+# A Board token works only in its own Market.
+SELECT_BOARD = "SELECT id FROM boards WHERE token_hash = ? AND market_id = ?"
+
+# The Claim itself: one conditional update, so of two Boards racing for one
+# Ticket exactly one changes a row. Only an unclaimed Waiting Ticket can be Claimed.
+CLAIM_TICKET = """
+    UPDATE tickets SET board_id = ?, updated_at = ?
+    WHERE id = ? AND board_id IS NULL AND state = 'waiting'
+"""
+
+# The Board's Tickets, each with its Vendor; newest first.
+_BOARD_TICKET_COLUMNS = """
+    SELECT t.id, t.number, t.state, t.vendor_id, v.display_name AS vendor_name
+    FROM tickets t JOIN vendors v ON v.id = t.vendor_id
+"""
+
+SELECT_BOARD_TICKETS = _BOARD_TICKET_COLUMNS + " WHERE t.board_id = ? ORDER BY t.id DESC"
+
+SELECT_BOARD_TICKET = _BOARD_TICKET_COLUMNS + " WHERE t.board_id = ? AND t.id = ?"
