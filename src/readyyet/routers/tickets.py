@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from readyyet import ticket_rules
 from readyyet.auth import CurrentVendor, Vendor, iso, settings_of, token_hash
 from readyyet.db import Row, Store, UniqueViolation
-from readyyet.deps import Clock, get_clock, get_store
+from readyyet.deps import Clock, StoreDep, get_clock
 from readyyet.errors import ApiError, error_responses
 
 router = APIRouter(prefix="/api/vendor/tickets", tags=["tickets"])
@@ -22,8 +22,8 @@ MAX_ATTEMPTS = 50
 
 class TicketOut(BaseModel):
     id: int
-    number: int = Field(ge=1, le=999)
-    state: Literal["waiting", "ready", "collected", "cancelled"]
+    number: int = Field(ge=1, le=ticket_rules.MAX_NUMBER)
+    state: Literal[ticket_rules.STATES]  # type: ignore[valid-type]
     claimed: bool = Field(description="Whether a Customer has Claimed it onto a Board.")
     created_at: str = Field(description="UTC, ISO-8601.")
 
@@ -68,7 +68,7 @@ async def _market_day(store: Store, vendor: Vendor, moment: datetime) -> str:
 async def issue_ticket(
     request: Request,
     vendor: CurrentVendor,
-    store: Annotated[Store, Depends(get_store)],
+    store: StoreDep,
     clock: Annotated[Clock, Depends(get_clock)],
 ) -> IssuedTicket:
     now = clock.now()
@@ -108,10 +108,11 @@ async def issue_ticket(
 )
 async def list_tickets(
     vendor: CurrentVendor,
-    store: Annotated[Store, Depends(get_store)],
+    store: StoreDep,
     clock: Annotated[Clock, Depends(get_clock)],
     state: Annotated[
-        Literal["waiting", "ready"] | None, Query(description="Only this state.")
+        Literal[ticket_rules.LIVE_STATES] | None,  # type: ignore[valid-type]
+        Query(description="Only this state."),
     ] = None,
 ) -> list[TicketOut]:
     day = await _market_day(store, vendor, clock.now())
@@ -147,7 +148,7 @@ async def _own_ticket(store: Store, vendor: Vendor, ticket_id: int) -> Row:
     responses=error_responses(401, 403, 404),
 )
 async def get_ticket(
-    ticket_id: TicketId, vendor: CurrentVendor, store: Annotated[Store, Depends(get_store)]
+    ticket_id: TicketId, vendor: CurrentVendor, store: StoreDep
 ) -> TicketOut:
     return _ticket_out(await _own_ticket(store, vendor, ticket_id))
 
@@ -176,7 +177,7 @@ def _move_route(target: str, summary: str, description: str):
     async def move(
         ticket_id: TicketId,
         vendor: CurrentVendor,
-        store: Annotated[Store, Depends(get_store)],
+        store: StoreDep,
         clock: Annotated[Clock, Depends(get_clock)],
     ) -> TicketOut:
         return await _move(store, vendor, ticket_id, target, clock.now())

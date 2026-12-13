@@ -1,3 +1,5 @@
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any, Protocol, Sequence
 
 Row = dict[str, Any]
@@ -9,6 +11,19 @@ class UniqueViolation(Exception):
     this instead of their driver's error (sqlite3.IntegrityError, D1's
     "UNIQUE constraint failed" JsException), so callers can retry.
     The message is the driver's, which names the columns."""
+
+
+@contextmanager
+def unique_violations() -> Iterator[None]:
+    """Turn a driver's unique-constraint error into `UniqueViolation`. SQLite
+    (sqlite3.IntegrityError) and D1 (a JsException, which only exists on
+    Workers) both word it "UNIQUE constraint failed"."""
+    try:
+        yield
+    except Exception as error:
+        if "UNIQUE constraint failed" in str(error):
+            raise UniqueViolation(str(error)) from error
+        raise
 
 
 class Database(Protocol):

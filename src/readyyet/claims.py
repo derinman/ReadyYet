@@ -1,4 +1,5 @@
-"""Boards: the Claim, Board tokens and their cookie, and the current-Board dependency.
+"""The Claim, and the Board it creates: Board tokens, their cookie, and the
+current-Board dependency.
 
 A Board token is random (256 bits) and lives only in an httpOnly, SameSite=Lax
 cookie, one per Market (`ry_board_<market_id>`), so a Customer at two Markets has
@@ -15,7 +16,7 @@ from fastapi import Depends, Path, Request, Response
 
 from readyyet.auth import iso, settings_of, token_hash
 from readyyet.db import Store
-from readyyet.deps import get_store
+from readyyet.deps import StoreDep
 from readyyet.errors import ApiError
 
 # A Market day, including a night market past midnight; the next visit starts a new Board.
@@ -43,14 +44,14 @@ async def _board_from_cookie(request: Request, store: Store, market_id: int) -> 
 
 async def current_board(
     request: Request,
-    store: Annotated[Store, Depends(get_store)],
+    store: StoreDep,
     market_id: Annotated[int, Path(description="The Market whose Board to read.")],
 ) -> Board:
     """Dependency for Board routes under /api/markets/{market_id}/board: this
     Customer's Board in that Market, or 401. Sets `request.state.actor`."""
     board_id = await _board_from_cookie(request, store, market_id)
     if board_id is None:
-        raise ApiError(401, "no_board", "No Board here yet. Scan a Ticket's QR code first.")
+        raise ApiError(401, "no_board", "No Board here yet. Claim a Ticket first.")
     request.state.actor = f"board:{board_id}"
     return Board(id=board_id, market_id=market_id)
 

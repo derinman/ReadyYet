@@ -1,11 +1,8 @@
 from pathlib import Path
 
-import sqlite3
-from contextlib import contextmanager
-
 import aiosqlite
 
-from readyyet.db.database import Params, Row, UniqueViolation
+from readyyet.db.database import Params, Row, unique_violations
 
 
 class SqliteDatabase:
@@ -28,30 +25,20 @@ class SqliteDatabase:
         await self._conn.close()
 
     async def execute(self, sql: str, params: Params = ()) -> int:
-        with _unique_violations():
+        with unique_violations():
             cursor = await self._conn.execute(sql, params)
         changed = cursor.rowcount
         await cursor.close()
         return changed
 
     async def fetch_one(self, sql: str, params: Params = ()) -> Row | None:
-        with _unique_violations():
+        with unique_violations():
             async with self._conn.execute(sql, params) as cursor:
                 row = await cursor.fetchone()
         return dict(row) if row is not None else None
 
     async def fetch_all(self, sql: str, params: Params = ()) -> list[Row]:
-        with _unique_violations():
+        with unique_violations():
             async with self._conn.execute(sql, params) as cursor:
                 rows = await cursor.fetchall()
         return [dict(r) for r in rows]
-
-
-@contextmanager
-def _unique_violations():
-    try:
-        yield
-    except sqlite3.IntegrityError as error:
-        if "UNIQUE constraint failed" in str(error):
-            raise UniqueViolation(str(error)) from error
-        raise

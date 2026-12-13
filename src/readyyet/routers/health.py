@@ -1,10 +1,9 @@
-from typing import Annotated, Literal
+from typing import Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter
 from pydantic import BaseModel
 
-from readyyet.db import Store
-from readyyet.deps import get_store
+from readyyet.deps import StoreDep
 
 router = APIRouter(prefix="/api", tags=["health"])
 
@@ -14,6 +13,6 @@ class Health(BaseModel):
 
 
 @router.get("/health", response_model=Health, summary="Check the API and database")
-async def health(store: Annotated[Store, Depends(get_store)]) -> Health:
+async def health(store: StoreDep) -> Health:
     await store.ping()
     return Health(status="ok")

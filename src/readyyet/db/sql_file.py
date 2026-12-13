@@ -3,8 +3,10 @@
 D1 has no driver outside a Worker, so the seed reaches D1 as a file:
 `wrangler d1 execute <db> --file seed.sql`. This adapter records the very
 statements `seed_demo` runs on SQLite, with each bound value written in as a SQL
-literal (the file is never fed untrusted input: only the seed's own constants
-and the hashes it makes).
+literal by `_literal` (the file is never fed untrusted input: only the seed's own
+constants and the hashes it makes). This is the one exception to ADR 0001's
+"values are always bound as parameters"; see the Exception note in
+docs/adr/0001-plain-parameterized-sql-on-sqlite-and-d1.md.
 
 It only suits a run on freshly reset tables: `INSERT ... RETURNING id` is
 answered with 1, 2, 3, ... per table, which is what SQLite assigns to new rows

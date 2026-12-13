@@ -4,6 +4,8 @@ The D1 adapter itself is checked by the manual `wrangler dev` smoke run in the
 README; these tests cover the parts that run the same way under pytest.
 """
 
+import pytest
+
 from readyyet.db import Store
 
 # Made with WebCrypto (Node's crypto.subtle.deriveBits, PBKDF2-SHA256, 100,000
@@ -13,7 +15,10 @@ WEBCRYPTO_HASH = (
 )
 
 
-async def test_a_password_hashed_by_webcrypto_signs_in_locally(client, db, seeded):
+@pytest.fixture
+async def webcrypto_vendor(db, seeded) -> str:
+    """Seeded the way conftest seeds the demo Vendors (through the Store, before
+    any request): a Vendor whose password hash WebCrypto made. Returns its login."""
     await Store(db).add_vendor(
         market_id=seeded.market_id,
         display_name="雲端攤",
@@ -22,9 +27,16 @@ async def test_a_password_hashed_by_webcrypto_signs_in_locally(client, db, seede
         pin_x=0.5,
         pin_y=0.5,
     )
+    return "cloud"
 
-    right = await client.post("/api/vendor/sign-in", json={"login": "cloud", "password": "夜市-demo-pass"})
-    wrong = await client.post("/api/vendor/sign-in", json={"login": "cloud", "password": "夜市-demo-pas"})
+
+async def test_a_password_hashed_by_webcrypto_signs_in_locally(client, webcrypto_vendor):
+    right = await client.post(
+        "/api/vendor/sign-in", json={"login": webcrypto_vendor, "password": "夜市-demo-pass"}
+    )
+    wrong = await client.post(
+        "/api/vendor/sign-in", json={"login": webcrypto_vendor, "password": "夜市-demo-pas"}
+    )
 
     assert right.status_code == 200
     assert wrong.status_code == 401
@@ -121,7 +133,9 @@ async def test_on_a_worker_the_app_uses_the_d1_binding_and_worker_settings():
     from readyyet.worker_app import create_worker_app
 
     seed = await seed_sql(password="d1-demo-pass", iterations=1_000)
-    env = SimpleNamespace(DB=FakeD1(seed.sql), SESSION_KEY="worker-secret", COOKIE_SECURE="1")
+    env = SimpleNamespace(
+        DB=FakeD1(seed.sql), READYYET_SECRET_KEY="worker-secret", READYYET_SECURE_COOKIES="1"
+    )
     app = create_worker_app()
 
     async def with_env(scope, receive, send):

@@ -12,6 +12,8 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from readyyet.logging import route_template
+
 
 class ErrorResponse(BaseModel):
     code: str
@@ -78,17 +80,10 @@ def install_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(Exception)
     async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
-        logger.exception("unhandled error on %s %s", request.method, _route(request))
+        logger.exception("unhandled error on %s %s", request.method, route_template(request.scope))
         return error_response(
             500, "internal_error", "Something went wrong. Please try again."
         )
-
-
-def _route(request: Request) -> str:
-    """The route template (e.g. /api/tickets/{id}), never the raw path, which may
-    carry a Claim code."""
-    route = request.scope.get("route")
-    return getattr(route, "path", "<unmatched>")
 
 
 _ERROR_REF = {"$ref": "#/components/schemas/ErrorResponse"}

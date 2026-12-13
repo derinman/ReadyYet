@@ -24,7 +24,9 @@ DEMO_PASSWORD = "test-demo-password"
 
 
 @pytest.fixture
-def settings(tmp_path: Path) -> Settings:
+def settings(request: pytest.FixtureRequest, tmp_path: Path) -> Settings:
+    """Local settings. A test marked `@pytest.mark.behind_cloudflare` gets the
+    app as the Worker runs it, trusting Cloudflare's `CF-Connecting-IP`."""
     static_dir = tmp_path / "static"
     static_dir.mkdir()
     (static_dir / "index.html").write_text("<!doctype html><title>ReadyYet</title>")
@@ -33,6 +35,7 @@ def settings(tmp_path: Path) -> Settings:
         static_dir=static_dir,
         secret_key="test-secret-key",
         secure_cookies=False,
+        behind_cloudflare=request.node.get_closest_marker("behind_cloudflare") is not None,
     )
 
 
@@ -92,11 +95,13 @@ def clock(app: FastAPI) -> Iterator[FakeClock]:
 @pytest.fixture
 async def new_client(app: FastAPI) -> AsyncIterator:
     """Make more HTTP clients on the same app, each with its own cookie jar:
-    one per phone (a Vendor, a Customer, another Customer)."""
+    one per phone (a Vendor, a Customer, another Customer). `address` is the
+    phone's network address as the app's connection sees it."""
     clients: list[httpx.AsyncClient] = []
 
-    def make() -> httpx.AsyncClient:
-        c = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://testserver")
+    def make(address: str = "127.0.0.1") -> httpx.AsyncClient:
+        transport = httpx.ASGITransport(app=app, client=(address, 123))
+        c = httpx.AsyncClient(transport=transport, base_url="http://testserver")
         clients.append(c)
         return c
 

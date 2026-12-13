@@ -34,3 +34,4 @@ packages = ["src/readyyet"]
 testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
+markers = ["behind_cloudflare: run the app as the Worker does, trusting CF-Connecting-IP"]

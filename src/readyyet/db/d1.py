@@ -11,10 +11,9 @@ unique constraint raises a JS error whose message contains
 "UNIQUE constraint failed".
 """
 
-from contextlib import contextmanager
 from typing import Any
 
-from readyyet.db.database import Params, Row, UniqueViolation
+from readyyet.db.database import Params, Row, unique_violations
 
 
 class D1Database:
@@ -26,26 +25,16 @@ class D1Database:
         return statement.bind(*params) if params else statement
 
     async def execute(self, sql: str, params: Params = ()) -> int:
-        with _unique_violations():
+        with unique_violations():
             result = await self._statement(sql, params).run()
         return int(result.meta.changes)
 
     async def fetch_one(self, sql: str, params: Params = ()) -> Row | None:
-        with _unique_violations():
+        with unique_violations():
             row = await self._statement(sql, params).first()
         return None if row is None else dict(row)
 
     async def fetch_all(self, sql: str, params: Params = ()) -> list[Row]:
-        with _unique_violations():
+        with unique_violations():
             result = await self._statement(sql, params).all()
         return [dict(r) for r in result.results]
-
-
-@contextmanager
-def _unique_violations():
-    try:
-        yield
-    except Exception as error:  # pyodide.ffi.JsException, which only exists on Workers
-        if "UNIQUE constraint failed" in str(error):
-            raise UniqueViolation(str(error)) from error
-        raise

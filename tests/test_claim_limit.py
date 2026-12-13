@@ -30,15 +30,14 @@ async def issue_code(vendor_client) -> str:
     return response.json()["claim_url"].removeprefix("/claim/")
 
 
-async def claim(client, code, ip="203.0.113.7"):
-    return await client.post(
-        "/api/claims", json={"code": code}, headers={"CF-Connecting-IP": ip}
-    )
+async def claim(client, code, cf_ip=None):
+    headers = {"CF-Connecting-IP": cf_ip} if cf_ip else {}
+    return await client.post("/api/claims", json={"code": code}, headers=headers)
 
 
-async def guess(client, times, ip="203.0.113.7"):
+async def guess(client, times, cf_ip=None):
     for i in range(times):
-        response = await claim(client, f"guess-{i}", ip)
+        response = await claim(client, f"guess-{i}", cf_ip)
         assert response.status_code == 404
 
 
@@ -74,13 +73,39 @@ async def test_claims_are_allowed_again_after_the_window(client, vendor_phone, c
     assert (await claim(client, code)).status_code == 200
 
 
-async def test_the_limit_is_per_client_address(client, vendor_phone, new_client):
-    await guess(client, LIMIT, ip="203.0.113.7")
+async def test_the_limit_is_per_client_address(vendor_phone, new_client):
+    await guess(new_client("203.0.113.7"), LIMIT)
     code = await issue_code(vendor_phone)
 
-    response = await claim(new_client(), code, ip="198.51.100.20")
+    response = await claim(new_client("198.51.100.20"), code)
 
     assert response.status_code == 200
+
+
+async def test_a_made_up_cloudflare_header_does_not_escape_the_limit_locally(
+    vendor_phone, new_client
+):
+    """Not behind Cloudflare, anyone can send CF-Connecting-IP, so it is ignored."""
+    guesser = new_client("203.0.113.7")
+    for i in range(LIMIT):
+        assert (await claim(guesser, f"guess-{i}", cf_ip=f"192.0.2.{i}")).status_code == 404
+    code = await issue_code(vendor_phone)
+
+    response = await claim(guesser, code, cf_ip="198.51.100.20")
+
+    assert response.status_code == 429
+
+
+@pytest.mark.behind_cloudflare
+async def test_behind_cloudflare_the_limit_is_per_cf_connecting_ip(vendor_phone, new_client):
+    """Behind Cloudflare every request comes from Cloudflare's edge; the client's
+    own address is in CF-Connecting-IP, which Cloudflare sets."""
+    edge = "172.68.0.1"
+    await guess(new_client(edge), LIMIT, cf_ip="203.0.113.7")
+    code = await issue_code(vendor_phone)
+
+    assert (await claim(new_client(edge), code, cf_ip="203.0.113.7")).status_code == 429
+    assert (await claim(new_client(edge), code, cf_ip="198.51.100.20")).status_code == 200
 
 
 async def test_an_evening_of_normal_claims_is_never_limited(
@@ -94,6 +119,6 @@ async def test_an_evening_of_normal_claims_is_never_limited(
         customer = customers[minute % len(customers)]
         code = await issue_code(vendor_phone)
         assert (await claim(customer, code)).status_code == 200
-        assert (await claim(customer, code)).status_code == 200  # a repeat scan
+        assert (await claim(customer, code)).status_code == 200  # the same Claim again
         if minute % 10 == 0:
             assert (await claim(customer, "mistyped")).status_code == 404
