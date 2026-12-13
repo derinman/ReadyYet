@@ -108,3 +108,36 @@ SELECT_SESSION_VENDOR = """
 """
 
 DELETE_VENDOR_SESSION = "DELETE FROM vendor_sessions WHERE token_hash = ?"
+
+SELECT_MARKET = """
+    SELECT id, name, map_picture, time_zone, rollover_time FROM markets WHERE id = ?
+"""
+
+SELECT_LIVE_NUMBERS = """
+    SELECT number FROM tickets
+    WHERE vendor_id = ? AND market_day = ? AND state IN ('waiting', 'ready')
+"""
+
+# The last number issued to this Vendor on this Market day, in any state.
+SELECT_LAST_NUMBER = """
+    SELECT number FROM tickets
+    WHERE vendor_id = ? AND market_day = ?
+    ORDER BY id DESC LIMIT 1
+"""
+
+# Fails with a unique violation (index tickets_live_number) if another request
+# took the same live number first; the caller then retries with the next one.
+INSERT_TICKET = """
+    INSERT INTO tickets
+        (vendor_id, market_day, number, state, claim_code_hash, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+    RETURNING id, number, state, board_id, created_at
+"""
+
+# Newest first. `states` is bound as two parameters; pass the same state twice
+# to filter by one.
+SELECT_VENDOR_TICKETS = """
+    SELECT id, number, state, board_id, created_at FROM tickets
+    WHERE vendor_id = ? AND market_day = ? AND state IN (?, ?)
+    ORDER BY id DESC
+"""

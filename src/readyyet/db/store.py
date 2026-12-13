@@ -62,3 +62,41 @@ class Store:
 
     async def delete_vendor_session(self, token_hash: str) -> None:
         await self.db.execute(sql.DELETE_VENDOR_SESSION, (token_hash,))
+
+    async def market(self, market_id: int) -> Row | None:
+        return await self.db.fetch_one(sql.SELECT_MARKET, (market_id,))
+
+    async def live_numbers(self, *, vendor_id: int, market_day: str) -> set[int]:
+        rows = await self.db.fetch_all(sql.SELECT_LIVE_NUMBERS, (vendor_id, market_day))
+        return {r["number"] for r in rows}
+
+    async def last_number(self, *, vendor_id: int, market_day: str) -> int | None:
+        row = await self.db.fetch_one(sql.SELECT_LAST_NUMBER, (vendor_id, market_day))
+        return None if row is None else row["number"]
+
+    async def add_ticket(
+        self,
+        *,
+        vendor_id: int,
+        market_day: str,
+        number: int,
+        claim_code_hash: str,
+        now: str,
+        state: str = "waiting",
+    ) -> Row:
+        """Insert a Ticket; raises UniqueViolation if `number` is already live.
+        Returns id, number, state, board_id and created_at."""
+        row = await self.db.fetch_one(
+            sql.INSERT_TICKET,
+            (vendor_id, market_day, number, state, claim_code_hash, now, now),
+        )
+        assert row is not None
+        return row
+
+    async def vendor_tickets(
+        self, *, vendor_id: int, market_day: str, states: tuple[str, str]
+    ) -> list[Row]:
+        """This Vendor's Tickets on the Market day in either of `states`, newest first."""
+        return await self.db.fetch_all(
+            sql.SELECT_VENDOR_TICKETS, (vendor_id, market_day, *states)
+        )

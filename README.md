@@ -44,7 +44,9 @@ src/readyyet/
   errors.py      唯一的錯誤格式 ErrorResponse {code, message, field} 與 ApiError
   logging.py     請求紀錄：只記 method、route 樣板、status（不記 token、cookie、路徑參數）
   frontend.py    提供 frontend/dist 的檔案，其他非 /api 路徑回 index.html
-  deps.py        FastAPI dependency（get_store）
+  deps.py        FastAPI dependency（get_store、get_clock：取得現在時間，測試可替換）
+  ticket_rules.py Ticket 規則（純函式、無 I/O）：Market day、號碼分配、狀態轉換表
+  auth.py        Vendor 登入、session cookie、CurrentVendor
   routers/       每個功能一個 APIRouter，前綴 /api
   db/
     sql.py       所有 SQL 都在這裡（SQLite 與 D1 共用同一份）
@@ -60,3 +62,5 @@ tests/           pytest：對 app 送 HTTP 請求，每個測試一個新的、�
 - 新增功能：在 `routers/` 加一個 `APIRouter(prefix="/api/...")`，在 `app.py` 用 `app.include_router()` 掛上；錯誤一律 `raise ApiError(status, code, message)`，並用 `responses=error_responses(401, 404, ...)` 寫進 OpenAPI。
 - 新增查詢：SQL 寫在 `db/sql.py`，值一律用 `?` 參數綁定，再在 `Store` 加一個方法。router 不直接寫 SQL。
 - 測試：fixture `client`（`httpx.AsyncClient`）與 `seeded`（示範 Vendor 的 `login` / `password`）見 `tests/conftest.py`。測試只看狀態碼、回應內容與 cookie。
+- 時間：fixture `clock` 透過 `app.dependency_overrides[get_clock]` 換成可手動設定的時鐘（預設 2026-12-12 19:00 台北時間），例如 `clock.set_local("2026-12-13 00:30")`。
+- 號碼分配不用 transaction（D1 不支援）：先算出下一個號碼再 INSERT，若撞到部分唯一索引 `tickets_live_number` 就重算再試。
