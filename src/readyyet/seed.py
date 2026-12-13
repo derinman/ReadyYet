@@ -59,7 +59,7 @@ async def seed_demo(
             market_id=market_id,
             display_name=display_name,
             login=login,
-            password_hash=hash_password(vendor_password, **kwargs),
+            password_hash=await hash_password(vendor_password, **kwargs),
             pin_x=pin_x,
             pin_y=pin_y,
         )
