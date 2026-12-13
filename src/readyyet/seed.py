@@ -8,6 +8,7 @@ import secrets
 from dataclasses import dataclass
 
 from readyyet.db import Database, Store
+from readyyet.db.sql_file import SqlFileDatabase
 from readyyet.passwords import hash_password
 
 DEMO_MARKET = {
@@ -65,3 +66,17 @@ async def seed_demo(
         )
         vendors.append(SeededVendor(vendor_id, display_name, login, vendor_password))
     return SeedResult(market_id=market_id, vendors=vendors)
+
+
+@dataclass(frozen=True)
+class SeedSql:
+    sql: str
+    vendors: list[SeededVendor]
+
+
+async def seed_sql(*, password: str | None = None, iterations: int | None = None) -> SeedSql:
+    """The same seed as `seed_demo`, as a SQL file for `wrangler d1 execute --file`.
+    It drops and recreates every table first."""
+    recorder = SqlFileDatabase()
+    result = await seed_demo(recorder, password=password, iterations=iterations)
+    return SeedSql(sql=recorder.sql, vendors=result.vendors)

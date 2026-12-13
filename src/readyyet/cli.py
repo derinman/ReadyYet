@@ -1,4 +1,4 @@
-"""Command-line entry points: `uv run serve` and `uv run seed`."""
+"""Command-line entry points: `uv run serve`, `uv run seed` and `uv run seed-d1`."""
 
 import asyncio
 import logging
@@ -61,5 +61,23 @@ def seed() -> None:
     result = asyncio.run(run())
     print(f"Seeded {settings.db_path}: Market {result.market_id}, {len(result.vendors)} Vendors")
     for vendor in result.vendors:
+        shown = "(READYYET_DEMO_PASSWORD)" if password else vendor.password
+        print(f"  {vendor.display_name:<8}  login: {vendor.login:<10}  password: {shown}")
+
+
+def seed_d1() -> None:
+    """Write the demo seed as SQL for D1: `uv run seed-d1 [file]` (default
+    seed-d1.sql, gitignored), then `wrangler d1 execute readyyet --file <file>`."""
+    import sys
+    from pathlib import Path
+
+    from readyyet.seed import seed_sql
+
+    path = Path(sys.argv[1] if len(sys.argv) > 1 else "seed-d1.sql")
+    password = os.environ.get("READYYET_DEMO_PASSWORD") or None
+    seed = asyncio.run(seed_sql(password=password))
+    path.write_text(seed.sql, encoding="utf-8")
+    print(f"Wrote {path}: drops and recreates every table, then the demo Market and Vendors")
+    for vendor in seed.vendors:
         shown = "(READYYET_DEMO_PASSWORD)" if password else vendor.password
         print(f"  {vendor.display_name:<8}  login: {vendor.login:<10}  password: {shown}")
