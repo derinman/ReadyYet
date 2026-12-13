@@ -1,5 +1,5 @@
 from readyyet.db import sql
-from readyyet.db.database import Database
+from readyyet.db.database import Database, Row
 
 
 class Store:
@@ -46,3 +46,19 @@ class Store:
         )
         assert row is not None
         return row["id"]
+
+    async def vendor_by_login(self, login: str) -> Row | None:
+        """id, market_id, display_name and password_hash, or None."""
+        return await self.db.fetch_one(sql.SELECT_VENDOR_BY_LOGIN, (login,))
+
+    async def add_vendor_session(
+        self, *, token_hash: str, vendor_id: int, expires_at: str
+    ) -> None:
+        await self.db.execute(sql.INSERT_VENDOR_SESSION, (token_hash, vendor_id, expires_at))
+
+    async def session_vendor(self, *, token_hash: str, now: str) -> Row | None:
+        """id, market_id and display_name of the session's Vendor, if it is live."""
+        return await self.db.fetch_one(sql.SELECT_SESSION_VENDOR, (token_hash, now))
+
+    async def delete_vendor_session(self, token_hash: str) -> None:
+        await self.db.execute(sql.DELETE_VENDOR_SESSION, (token_hash,))
