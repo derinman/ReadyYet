@@ -7,7 +7,15 @@ const STATE_LABEL: Record<BoardTicket["state"], string> = {
   cancelled: "已取消",
 };
 
-/** The Board's Tickets, each always with its Vendor and number. Vendor names are
+const ORDER: Record<BoardTicket["state"], number> = { ready: 0, waiting: 1, collected: 2, cancelled: 3 };
+
+/** Ready first, then Waiting; within a state, keep the server's order (newest first). */
+function byState(tickets: BoardTicket[]): BoardTicket[] {
+  return [...tickets].sort((a, b) => ORDER[a.state] - ORDER[b.state]);
+}
+
+/** The Board's Tickets, each always with its Vendor and number: Ready first, then
+ * Waiting, with Collected and Cancelled collapsed below. Vendor names are
  * rendered as React text (escaped); no raw HTML. */
 export default function TicketList({
   tickets,
@@ -21,9 +29,12 @@ export default function TicketList({
   onSelect?: (vendorId: number) => void;
 }) {
   if (tickets.length === 0) return <p className="text-neutral-400">還沒有 Ticket。</p>;
-  return (
+  const sorted = byState(tickets);
+  const live = sorted.filter((t) => t.state === "ready" || t.state === "waiting");
+  const done = sorted.filter((t) => t.state === "collected" || t.state === "cancelled");
+  const rows = (list: BoardTicket[]) => (
     <ul className="flex flex-col gap-3">
-      {tickets.map((ticket) => (
+      {list.map((ticket) => (
         <TicketRow
           key={ticket.id}
           ticket={ticket}
@@ -32,6 +43,17 @@ export default function TicketList({
         />
       ))}
     </ul>
+  );
+  return (
+    <div className="flex flex-col gap-3">
+      {live.length > 0 ? rows(live) : <p className="text-neutral-400">沒有進行中的 Ticket。</p>}
+      {done.length > 0 && (
+        <details className="text-neutral-400">
+          <summary className="min-h-11 cursor-pointer py-2">已取餐或已取消（{done.length}）</summary>
+          <div className="pt-2 opacity-70">{rows(done)}</div>
+        </details>
+      )}
+    </div>
   );
 }
 
@@ -59,13 +81,17 @@ export function TicketRow({
       role={onSelect ? "button" : undefined}
       tabIndex={onSelect ? 0 : undefined}
       aria-pressed={onSelect ? selected : undefined}
-      className={`flex items-center justify-between gap-4 rounded-2xl border bg-neutral-900 px-4 py-3 ${
-        selected ? "border-amber-400" : "border-neutral-700"
-      } ${onSelect ? "cursor-pointer" : ""}`}
+      className={`flex items-center justify-between gap-4 rounded-2xl border px-4 py-3 ${
+        selected ? "border-amber-400" : ticket.state === "ready" ? "border-emerald-400" : "border-neutral-700"
+      } ${ticket.state === "ready" ? "bg-emerald-950" : "bg-neutral-900"} ${onSelect ? "cursor-pointer" : ""}`}
     >
       <span className="flex min-w-0 flex-col">
         <span className="truncate text-lg font-semibold">{ticket.vendor_name}</span>
-        <span className="text-sm text-neutral-400">{STATE_LABEL[ticket.state]}</span>
+        <span
+          className={ticket.state === "ready" ? "text-base font-bold text-emerald-300" : "text-sm text-neutral-400"}
+        >
+          {STATE_LABEL[ticket.state]}
+        </span>
       </span>
       <span className="text-5xl font-black tabular-nums">{ticket.number}</span>
     </li>
