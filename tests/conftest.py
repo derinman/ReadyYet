@@ -110,3 +110,19 @@ def earlier_tickets(db: SqliteDatabase):
             )
 
     return add
+
+
+@pytest.fixture
+async def new_client(app: FastAPI) -> AsyncIterator:
+    """Make more HTTP clients on the same app, each with its own cookie jar:
+    one per phone (a Vendor, a Customer, another Customer)."""
+    clients: list[httpx.AsyncClient] = []
+
+    def make() -> httpx.AsyncClient:
+        c = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://testserver")
+        clients.append(c)
+        return c
+
+    yield make
+    for c in clients:
+        await c.aclose()

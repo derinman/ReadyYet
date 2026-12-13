@@ -100,3 +100,28 @@ class Store:
         return await self.db.fetch_all(
             sql.SELECT_VENDOR_TICKETS, (vendor_id, market_day, *states)
         )
+
+    async def ticket_by_claim_code(self, claim_code_hash: str) -> Row | None:
+        """id, state, board_id and market_id of the Ticket with this Claim code."""
+        return await self.db.fetch_one(sql.SELECT_TICKET_BY_CLAIM_CODE, (claim_code_hash,))
+
+    async def add_board(self, *, market_id: int, token_hash: str, now: str) -> int:
+        row = await self.db.fetch_one(sql.INSERT_BOARD, (market_id, token_hash, now))
+        assert row is not None
+        return row["id"]
+
+    async def board_id(self, *, token_hash: str, market_id: int) -> int | None:
+        row = await self.db.fetch_one(sql.SELECT_BOARD, (token_hash, market_id))
+        return None if row is None else row["id"]
+
+    async def claim_ticket(self, *, ticket_id: int, board_id: int, now: str) -> bool:
+        """Put an unclaimed Waiting Ticket on the Board. False if it was not
+        (already Claimed, possibly by a racing request, or no longer Waiting)."""
+        return await self.db.execute(sql.CLAIM_TICKET, (board_id, now, ticket_id)) == 1
+
+    async def board_tickets(self, board_id: int) -> list[Row]:
+        """id, number, state, vendor_id and vendor_name of each Ticket on the Board."""
+        return await self.db.fetch_all(sql.SELECT_BOARD_TICKETS, (board_id,))
+
+    async def board_ticket(self, *, board_id: int, ticket_id: int) -> Row | None:
+        return await self.db.fetch_one(sql.SELECT_BOARD_TICKET, (board_id, ticket_id))
