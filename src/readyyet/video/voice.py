@@ -22,7 +22,7 @@ from readyyet.config import REPO_ROOT
 # both versions apart, so only the changed voice is fetched.
 VOICE = "zh-TW-HsiaoChenNeural"
 # The speaking speed, as edge-tts takes it: "+10%" is 10% faster than normal.
-RATE = "+10%"
+RATE = "+13%"
 VOICE_CACHE = REPO_ROOT / "video" / "voice-cache"
 
 # The candidates the author picks from by ear: 曉臻, 曉雨, 雲哲.
