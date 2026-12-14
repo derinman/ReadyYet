@@ -57,11 +57,11 @@ Seeded ./readyyet.db: Market 1, 6 Vendors
 
 `uv run pytest`（2026-12-14 在本機執行）：**123 passed**，約 17 秒。
 
-`npm test`（在 `frontend/`，2026-12-14 在本機執行）：**32 passed**，不到 1 秒（Vitest + jsdom）。
+`npm test`（在 `frontend/`，2026-12-14 在本機執行）：**46 passed**，不到 1 秒（Vitest + happy-dom）。
 
 測試有兩個接縫。後端是 HTTP API：pytest 對 FastAPI app 送真正的 HTTP 請求，每個測試用一個新的、已 seed 的 SQLite，只檢查用戶端看得到的東西（狀態碼、回應內容、cookie），不查資料表、不呼叫內部函式。測試檔在 `tests/`，涵蓋：完整流程、號碼分配（從 1 開始、999 之後回到 1、跳過還在用的號碼、05:00 換日、00:30 仍算前一個 Market day、同時發號不重複、999 個號碼都在用時回 409）、所有不允許的狀態轉換回 409 且 Ticket 不變、四項安全風險（見下方）、Claim 次數限制、登入次數限制、錯誤格式與 422、log 不含祕密、Swagger 與 OpenAPI，以及「評審試用攤」（本機 seed 與 D1 seed 各跑一次：用設定的或印出的密碼登入、發號並走完流程、Map 上有它的 pin、動別人的 Ticket 回 403、密碼不出現在 log）。
 
-前端是整個 App：`frontend/src/test/renderApp.tsx` 在某個網址 render 整個 App（和瀏覽器載入 `index.html` 後一樣），只把 `fetch` 換成預先設定的 API 回應，從畫面上看得到的文字與角色檢查結果，不測個別元件。測試檔在 `frontend/src/` 下的 `*.test.tsx`，涵蓋：首頁（各區塊的順序、「評審請由此」跳轉、各個連結，以及標題、按鈕與連結文字不用英文；內文可以出現英文）、Claim 頁的各種失敗訊息、Board、Vendor 畫面，以及這些畫面上沒有英文。
+前端是整個 App：`frontend/src/test/renderApp.tsx` 在某個網址 render 整個 App（和瀏覽器載入 `index.html` 後一樣），只把 `fetch` 換成預先設定的 API 回應，從畫面上看得到的文字與角色檢查結果，不測個別元件。測試檔在 `frontend/src/` 下的 `*.test.tsx`，涵蓋：首頁（各區塊的順序、「評審請由此」跳轉、各個連結、從 `docs/proposal.md` 與 `docs/ai-and-security.md` 顯示的產品提案與 AI 使用與資安紀錄（標題、風險表、【假設】顯示成「假設」標籤），以及標題、按鈕與連結文字不用英文；內文可以出現英文）、Claim 頁的各種失敗訊息、Board、Vendor 畫面，以及這些畫面上沒有英文。
 
 ## 用 Swagger 走完整個 Ticket 流程
 
@@ -228,7 +228,7 @@ SQL injection 有測試（`tests/test_sql_injection.py`）：登入帳號填 `' 
 - **推播通知**：Board 現在每 5 秒向伺服器查詢，手機鎖屏或切到別的 App 時 Customer 不會被通知；之後評估 web push（iPhone 需先加到主畫面）或 LINE 訊息。
 - **Ticket 自動過期**：沒被 Claim、或可取餐後一直沒取的 Ticket 現在會一直留著，也一直佔著號碼；之後在一段時間或換日後自動結束它們。
 - **Organizer 畫面**：建立 Market、新增 Vendor、上傳 Map、解除被鎖住的 Vendor，現在都只能靠 seed。
-- **實體手機確認**：前端只在 jsdom 裡自動化測試過，還沒在真的手機上確認 Claim、Map、震動與提示音。
+- **實體手機確認**：前端只在 happy-dom 裡自動化測試過，還沒在真的手機上確認 Claim、Map、震動與提示音。
 - **跨位址的次數限制**：登入次數限制以「位址 + 帳號」為單位，從很多個位址分散猜同一個帳號時只會被放慢；之後加上以帳號為單位、跨所有位址的限制（同時要避免讓別人能把 Vendor 鎖在外面）。
 
 ## Cloudflare 部署（D1）
