@@ -60,11 +60,11 @@ Seeded ./readyyet.db: Market 1, 6 Vendors
 
 ### 測試結果
 
-`uv run pytest`（2026-12-14 在本機執行）：**162 passed**，約 20 秒。
+`uv run pytest`（2026-12-14 在本機執行）：**169 passed**，約 20 秒。
 
-`npm test`（在 `frontend/`，2026-12-14 在本機執行）：**50 passed**，不到 1 秒（Vitest + happy-dom）。
+`npm test`（在 `frontend/`，2026-12-14 在本機執行）：**54 passed**，不到 1 秒（Vitest + happy-dom）。
 
-測試有兩個接縫。後端是 HTTP API：pytest 對 FastAPI app 送真正的 HTTP 請求，每個測試用一個新的、已 seed 的 SQLite，只檢查用戶端看得到的東西（狀態碼、回應內容、cookie），不查資料表、不呼叫內部函式。測試檔在 `tests/`，涵蓋：完整流程、號碼分配（從 1 開始、999 之後回到 1、跳過還在用的號碼、05:00 換日、00:30 仍算前一個 Market day、同時發號不重複、999 個號碼都在用時回 409）、所有不允許的狀態轉換回 409 且 Ticket 不變、四項安全風險（見下方）、Claim 次數限制、登入次數限制、錯誤格式與 422、log 不含祕密、Swagger 與 OpenAPI，以及「評審試用攤」（本機 seed 與 D1 seed 各跑一次：用設定的或印出的密碼登入、發號並走完流程、Map 上有它的 pin、動別人的 Ticket 回 403、密碼不出現在 log），以及影片截圖的固定檔名與缺圖檢查（`tests/test_stills.py`，不開瀏覽器），還有示範影片依旁白計算的時間（含字幕檔的 `# 秒數: N`）、旁白快取的鍵、幕的順序、字型選擇、材料與成品（含音軌）檢查（`tests/test_video_build.py`，不需要 ffmpeg）。
+測試有兩個接縫。後端是 HTTP API：pytest 對 FastAPI app 送真正的 HTTP 請求，每個測試用一個新的、已 seed 的 SQLite，只檢查用戶端看得到的東西（狀態碼、回應內容、cookie），不查資料表、不呼叫內部函式。測試檔在 `tests/`，涵蓋：完整流程、號碼分配（從 1 開始、999 之後回到 1、跳過還在用的號碼、05:00 換日、00:30 仍算前一個 Market day、同時發號不重複、999 個號碼都在用時回 409）、所有不允許的狀態轉換回 409 且 Ticket 不變、四項安全風險（見下方）、Claim 次數限制、登入次數限制、錯誤格式與 422、log 不含祕密、Swagger 與 OpenAPI，以及「評審試用攤」（本機 seed 與 D1 seed 各跑一次：用設定的或印出的密碼登入、發號並走完流程、Map 上有它的 pin、動別人的 Ticket 回 403、密碼不出現在 log），以及影片截圖的固定檔名與缺圖檢查（`tests/test_stills.py`，不開瀏覽器），還有示範影片依旁白計算的時間（含字幕檔的 `# 秒數: N`）、旁白快取的鍵、背景音樂的混音設定、幕的順序、字型選擇、材料與成品（含音軌）檢查（`tests/test_video_build.py`，不需要 ffmpeg）。
 
 前端是整個 App：`frontend/src/test/renderApp.tsx` 在某個網址 render 整個 App（和瀏覽器載入 `index.html` 後一樣），只把 `fetch` 換成預先設定的 API 回應，從畫面上看得到的文字與角色檢查結果，不測個別元件。測試檔在 `frontend/src/` 下的 `*.test.tsx`，涵蓋：首頁（各區塊的順序、「評審請由此」跳轉、各個連結、影片區塊用一般的 `<video>` 播放網站自己的 `/video/readyyet-demo.mp4`，影片載入失敗時改顯示中文提示、「怎麼運作」三個步驟各有一張截圖、從 `docs/proposal.md` 與 `docs/ai-and-security.md` 顯示的產品提案與 AI 使用與資安紀錄（標題、風險表、【假設】顯示成「假設」標籤），以及標題、按鈕與連結文字不用英文；內文可以出現英文）、Claim 頁的各種失敗訊息、Board、Vendor 畫面，以及這些畫面上沒有英文。
 
@@ -112,7 +112,7 @@ uv run --group stills stills <資料夾>    # 存到別的資料夾
 
 ## 示範影片
 
-首頁最上方播放的示範影片（繳交項目 D）是用指令建置出來的，不是剪輯軟體剪的。影片有台灣華語的旁白，由 edge-tts 一句一句念出來，念的就是畫面上那句字幕。字幕也照樣燒進畫面，所以關掉聲音，或下載下來用別的播放器打開，都看得到字幕。要修改字幕或換畫面，改完重跑指令就好，旁白會跟著重念，不必重新剪片。
+首頁最上方播放的示範影片（繳交項目 D）是用指令建置出來的，不是剪輯軟體剪的。影片有台灣華語的旁白，由 edge-tts 一句一句念出來，念的就是畫面上那句字幕，底下墊著一首很小聲的背景音樂（見「背景音樂」）。字幕也照樣燒進畫面，所以關掉聲音，或下載下來用別的播放器打開，都看得到字幕。要修改字幕或換畫面，改完重跑指令就好，旁白會跟著重念，不必重新剪片。
 
 重新建置（先截圖，再建影片）：
 
@@ -132,15 +132,15 @@ uv run --group stills video    # 用截圖、圖表和字幕檔建置影片
 
 它會做這些事：
 
-1. 檢查材料：每一幕要用的截圖、`frontend/public/diagrams/` 的兩張圖（首頁也用同樣這兩張），以及每一幕的字幕檔。少了任何一個就停下，並列出缺了什麼。
+1. 檢查材料：每一幕要用的截圖、`frontend/public/diagrams/` 的兩張圖（首頁也用同樣這兩張）、每一幕的字幕檔，以及 `video/music/` 裡的背景音樂。少了任何一個就停下，並列出缺了什麼。
 2. 念旁白：每句字幕交給 edge-tts 念一次，存進快取；快取裡已經有的句子就不再連網。有任何一句念不出來，指令就停下，並說出是哪一句、在哪個字幕檔，絕不會用靜音代替。
 3. 計算時間：每句字幕停留的時間，是那句旁白的長度再加 0.3 秒停頓，一幕的長度就是這些加起來；這一幕的幾張畫面再依序平分這些字幕。字幕檔用 `# 秒數: N` 指定了秒數的幕，見下方「字幕檔的寫法」。
 4. 用 Chromium 把每個畫面排成 1920×1080：手機截圖是直的，所以放在畫面中間、等比例縮小，不會變形；圖表與字卡也一樣大小。
-5. 把每句旁白放在它那句字幕出現的時間點，接成一條音軌；再用 ffmpeg 把字幕（白字黑邊，用上面找到的字型）燒進畫面，輸出 1080p、H.264、帶一條 AAC 音軌的 mp4。
+5. 把每句旁白放在它那句字幕出現的時間點，接成一條音軌，再把 `video/music/` 的背景音樂墊在底下（見「背景音樂」）；接著用 ffmpeg 把字幕（白字黑邊，用上面找到的字型）燒進畫面，輸出 1080p、H.264、帶一條 AAC 音軌的 mp4。
 6. 檢查成品：超過 25 MiB（Cloudflare Workers 單一靜態檔案的上限）、短於 3 分鐘或長於 5 分鐘、或不是剛好一條音軌，就以非 0 結束並說明原因，也不會複製到前端。
 7. 通過檢查後，存成 `video/build/readyyet-demo.mp4`，並複製一份到 `frontend/public/video/readyyet-demo.mp4`。之後 `npm run build`（`uv run serve` 也會先建置前端）就會把它放進 `frontend/dist/`，首頁在 `/video/readyyet-demo.mp4` 播放。這兩個檔案都在 `.gitignore` 裡，repo 只存做法，不存影片。
 
-2026-12-14 在本機建置的結果（暫定稿字幕，曉臻、語速 +10%）：7 幕、43 句字幕，長 246.1 秒（4 分 6.1 秒），6.4 MiB，ffprobe 看到一個 1920×1080 的 H.264 影像串流和一條 AAC 音軌（單聲道、48 kHz）。第一次建置（要念 43 句）大約 1 分半；字幕沒改時再建一次，完全不用連網。
+2026-12-14 在本機建置的結果（暫定稿字幕，曉臻、語速 +10%，背景音樂 Softly）：7 幕、43 句字幕，長 246.1 秒（4 分 6.1 秒），7.0 MiB，ffprobe 看到一個 1920×1080 的 H.264 影像串流和一條 AAC 音軌（立體聲、48 kHz）。旁白的響度是 -19.0 LUFS，音樂是 -38.0 LUFS，剛好低 19 dB；混進音樂後整條音軌仍是 -19.0 LUFS，聽起來還是以旁白為主。第一次建置（要念 43 句）大約 1 分半；字幕沒改時再建一次，完全不用連網。
 
 **字幕檔**在 `video/narration/`，一幕一個檔案，依序是：
 
@@ -165,13 +165,19 @@ uv run --group stills video    # 用截圖、圖表和字幕檔建置影片
 - 幕的順序、每一幕用哪些畫面、字卡上的文字，都在 `src/readyyet/video/build.py` 的 `SCENES` 裡。
 - 現在的字幕是暫定稿，作者會在 RY_29 重寫；改完記得重跑上面兩個指令，確認總長度仍在 3 到 5 分鐘之間。
 
-`tests/test_video_build.py` 測試不需要 ffmpeg、瀏覽器和網路的部分：每一幕的時間怎麼依旁白計算（每句加 0.3 秒、`# 秒數: N` 比旁白短時停下、比旁白長時依比例拉長），沒有旁白時的舊算法，旁白快取的鍵會隨字句、聲音、語速改變，用哪一套字型、幕的順序與每一幕用到的畫面、缺材料時的訊息，以及成品的大小、長度、音軌檢查。edge-tts、實際的畫面和編碼不在 `pytest` 裡，每次建置時，指令會用 ffprobe 自己檢查成品。
+`tests/test_video_build.py` 測試不需要 ffmpeg、瀏覽器和網路的部分：每一幕的時間怎麼依旁白計算（每句加 0.3 秒、`# 秒數: N` 比旁白短時停下、比旁白長時依比例拉長），沒有旁白時的舊算法，旁白快取的鍵會隨字句、聲音、語速改變，背景音樂的混音設定（比旁白低 19 dB、淡入 2 秒、淡出 3 秒、曲子比影片短時重複播放，以及資料夾裡沒有或有兩首曲子時停下），用哪一套字型、幕的順序與每一幕用到的畫面、缺材料時的訊息，以及成品的大小、長度、音軌檢查。edge-tts、實際的畫面、混音和編碼不在 `pytest` 裡，每次建置時，指令會用 ffprobe 自己檢查成品。
 
 ### 旁白
 
 - **聲音**：預設是曉臻（`zh-TW-HsiaoChenNeural`），語速 `+10%`。要換聲音或語速，改 `src/readyyet/video/voice.py` 的 `VOICE` 或 `RATE`，再重跑 `uv run --group stills video`。台灣華語的其他聲音有曉雨（`zh-TW-HsiaoYuNeural`）和雲哲（`zh-TW-YunJheNeural`）。
 - **試聽**：`uv run --group stills voice-samples` 會用同一段字幕（第一幕的前三句），把曉臻、曉雨、雲哲各存成一個 10 秒的 mp3，放在 `video/voice-samples/`，聽過再決定用哪一個。
 - **快取**：每句旁白存在 `video/voice-cache/`，檔名由字句、聲音和語速算出來，三樣任何一樣改了，就是另一個檔案。所以只有改過的句子要重新連網，換回原本的聲音也不必重念。快取和試聽檔都在 `.gitignore` 裡；刪掉快取也沒關係，下次建置會重新念（要連網）。edge-tts 是非官方的服務，哪天停了，只要快取還在，同樣的字幕照樣建得出同樣的影片。
+
+### 背景音樂
+
+- **曲子**：`video/music/track.ogg`，Loyalty Freak Music 的〈Softly〉，CC0 授權（作者放棄所有著作權，公開影片可以直接用，不必標示作者）。出處、授權連結和另外三首候選曲，都記在旁邊的 `video/music/SOURCE.md`。
+- **混音**：音樂比旁白小 19 dB（建置時用 ffmpeg 量兩邊的響度再算出音量，換曲子也不必調），開頭 2 秒淡入、最後 3 秒淡出；曲子比影片短就從頭重複播放。旁白出現時音樂不會再壓低，全程同一個音量。
+- **換曲子**：把新的曲子取名為 `track.<副檔名>`（例如 `track.mp3`），換掉 `video/music/` 裡原本的 `track.ogg`，再重跑 `uv run --group stills video`，不必改程式。資料夾裡只能有一個 `track.*`；一首都沒有或有兩首時，指令會在開始建置前停下。記得順手更新 `SOURCE.md` 裡的出處與授權。
 
 ## 用 Swagger 走完整個 Ticket 流程
 
@@ -450,12 +456,14 @@ src/readyyet/
   passwords.py   PBKDF2-SHA256 密碼雜湊
   video/stills.py `uv run --group stills stills`：用 Playwright 從真的 App 截出影片用的畫面
   video/build.py  `uv run --group stills video`：用截圖、圖表和字幕檔建置示範影片（見「示範影片」）
+  video/music.py  背景音樂：找出 video/music/ 裡的曲子，算出音量、淡入淡出與重複次數
 src/worker.py    Cloudflare Worker 進入點（wrangler.jsonc 的 main）
 frontend/        React + TypeScript + Vite + Tailwind CSS
   public/diagrams/  共用的 SVG 圖：core-flow.svg（號碼牌流程）、security.svg（四項安全風險），首頁與展示影片都用這兩張
   public/screens/   「怎麼運作」的三張截圖（從 stills/ 裁切、縮小成 360 像素寬的 WebP）
   public/video/     建置好的示範影片（gitignored，由 `uv run --group stills video` 放進來）
 video/narration/ 示範影片每一幕的字幕檔
+video/music/     示範影片的背景音樂（track.ogg）與它的出處、授權（SOURCE.md）
 tests/           pytest：對 app 送 HTTP 請求，每個測試一個新的、已 seed 的 SQLite
 ```
 

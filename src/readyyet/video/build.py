@@ -3,8 +3,9 @@
 From the stills (`uv run --group stills stills`), the shared SVG diagrams and
 one narration file per scene, it renders a 1920×1080 frame for each shot in
 Chromium, has edge-tts read each narration line aloud (see voice.py; cached),
-times every scene by its voice, burns the narration in as Traditional Chinese
-subtitles with ffmpeg, and writes an H.264 mp4 with one AAC voice track. It
+times every scene by its voice, lays the background music from video/music/
+quietly under it (see music.py; RY_35), burns the narration in as Traditional
+Chinese subtitles with ffmpeg, and writes an H.264 mp4 with one AAC track. It
 then checks the result (size, length, one audio track) and copies it into the
 front end's static files, so `npm run build` and the deploy include it. Both
 copies are gitignored.
@@ -25,6 +26,7 @@ from pathlib import Path
 
 from readyyet.config import REPO_ROOT
 from readyyet.video.files import has_content
+from readyyet.video.music import MusicMissing, music_mix, music_track
 from readyyet.video.voice import RATE, VOICE, VoiceFailed, audio_seconds, line_audio
 
 class BuildFailed(Exception):
@@ -273,6 +275,8 @@ def choose_font(fc_list_families: str) -> str | None:
 STILLS_DIR = REPO_ROOT / "stills"
 DIAGRAMS_DIR = REPO_ROOT / "frontend" / "public" / "diagrams"
 NARRATION_DIR = REPO_ROOT / "video" / "narration"
+# The background music: the one track.<ext> here, with its source and license in SOURCE.md.
+MUSIC_DIR = REPO_ROOT / "video" / "music"
 OUTPUT = REPO_ROOT / "video" / "build" / "readyyet-demo.mp4"
 # Served at /video/readyyet-demo.mp4 by the front end's build.
 PUBLIC_COPY = REPO_ROOT / "frontend" / "public" / "video" / "readyyet-demo.mp4"
@@ -304,6 +308,10 @@ def _build(stills_dir: Path) -> None:
             f"neither {' nor '.join(FONTS)} is installed (e.g. `apt install fonts-noto-cjk`)"
         )
     problems = input_problems(stills_dir, DIAGRAMS_DIR, NARRATION_DIR)
+    try:
+        track = music_track(MUSIC_DIR)
+    except MusicMissing as missing:
+        problems.append(str(missing))
     if problems:
         raise BuildFailed("inputs are missing:\n  " + "\n  ".join(problems))
 
@@ -321,6 +329,8 @@ def _build(stills_dir: Path) -> None:
         _write_concat_list(timeline, frames, work / "frames.txt")
         print("Assembling the voice track…")
         _voice_track(timeline, voice_files, work)
+        print(f"Laying the music ({track.relative_to(REPO_ROOT)}) under the voice…")
+        _mix_music(track, timeline.seconds, work)
         print("Encoding with ffmpeg…")
         _encode(work, timeline.seconds)
 
@@ -331,7 +341,7 @@ def _build(stills_dir: Path) -> None:
         raise BuildFailed(f"{OUTPUT} is not usable:\n  " + "\n  ".join(problems))
     PUBLIC_COPY.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(OUTPUT, PUBLIC_COPY)
-    print(f"\nBuilt {OUTPUT}: {seconds:.1f} s, {size / 1024 / 1024:.1f} MiB, voice {VOICE} at {RATE}")
+    print(f"\nBuilt {OUTPUT}: {seconds:.1f} s, {size / 1024 / 1024:.1f} MiB, voice {VOICE} at {RATE}, music {track.name}")
     print(f"Copied to {PUBLIC_COPY}")
 
 
@@ -377,6 +387,44 @@ def _voice_track(timeline: Timeline, voice_files: dict[str, Path], work: Path) -
     )  # fmt: skip
     if result.returncode != 0:
         raise BuildFailed(f"ffmpeg could not join the voice track:\n{result.stderr[-2000:]}")
+
+
+def _loudness(audio: Path) -> float:
+    """The integrated loudness of an audio file in LUFS, from ffmpeg's ebur128 filter."""
+    result = subprocess.run(
+        ["ffmpeg", "-hide_banner", "-nostats", "-i", str(audio), "-af", "ebur128=framelog=quiet", "-f", "null", "-"],
+        capture_output=True, text=True,
+    )  # fmt: skip
+    found = re.findall(r"^\s*I:\s*(-?\d+(?:\.\d+)?) LUFS", result.stderr, re.MULTILINE)
+    if result.returncode != 0 or not found:
+        raise BuildFailed(f"ffmpeg could not measure the loudness of {audio}:\n{result.stderr[-2000:]}")
+    return float(found[-1])
+
+
+def _mix_music(track: Path, seconds: float, work: Path) -> None:
+    """audio.wav: voice.wav with the track under it, BELOW_VOICE_DB quieter than
+    the voice, faded in and out, looped if it is shorter than the video."""
+    voice_lufs, track_lufs = _loudness(work / "voice.wav"), _loudness(track)
+    mix = music_mix(seconds, audio_seconds(track), voice_lufs, track_lufs)
+    print(
+        f"  voice {voice_lufs:.1f} LUFS, track {track_lufs:.1f} LUFS → {mix.gain_db:+.1f} dB, "
+        f"played {mix.plays}×"
+    )
+    stereo = f"aformat=sample_rates={AUDIO_RATE}:channel_layouts=stereo"
+    music = (
+        f"[1:a]{stereo},atrim=end={seconds:.4f},volume={mix.gain_db:.2f}dB,"
+        f"afade=t=in:d={mix.fade_in_seconds:g},"
+        f"afade=t=out:st={mix.fade_out_start:.4f}:d={mix.fade_out_seconds:g}[music]"
+    )
+    command = [
+        "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+        "-i", "voice.wav", "-stream_loop", str(mix.plays - 1), "-i", str(track),
+        "-filter_complex", f"[0:a]{stereo}[voice];{music};[voice][music]amix=inputs=2:duration=first:normalize=0",
+        "-c:a", "pcm_s16le", "audio.wav",
+    ]  # fmt: skip
+    result = subprocess.run(command, cwd=work, capture_output=True, text=True)
+    if result.returncode != 0:
+        raise BuildFailed(f"ffmpeg could not mix the music under the voice:\n{result.stderr[-2000:]}")
 
 
 def _render_frames(timeline: Timeline, stills_dir: Path, work: Path, font: str) -> list[Path]:
@@ -499,7 +547,7 @@ def _encode(work: Path, seconds: float) -> None:
     command = [
         "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
         "-f", "concat", "-safe", "0", "-i", "frames.txt",
-        "-i", "voice.wav",
+        "-i", "audio.wav",
         "-map", "0:v", "-map", "1:a",
         "-vf", f"fps={FPS},format=yuv420p,subtitles=subtitles.ass",
         "-t", f"{seconds:.3f}",

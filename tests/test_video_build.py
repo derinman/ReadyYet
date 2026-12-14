@@ -19,6 +19,7 @@ from readyyet.video.build import (
     scene_seconds,
 )
 from readyyet.video.stills import STILLS
+from readyyet.video.music import MusicMissing, music_mix, music_track
 from readyyet.video.voice import voice_cache_key
 
 
@@ -333,3 +334,59 @@ def test_the_voice_cache_key_changes_with_the_text_the_voice_or_the_speed():
     assert key != voice_cache_key("餐好了，手機會叫你！", "zh-TW-HsiaoChenNeural", "+10%")
     assert key != voice_cache_key("餐好了，手機會叫你。", "zh-TW-HsiaoYuNeural", "+10%")
     assert key != voice_cache_key("餐好了，手機會叫你。", "zh-TW-HsiaoChenNeural", "+15%")
+
+
+# --- Background music (RY_35) ---------------------------------------------------
+
+
+def test_the_music_plays_19_db_below_the_voice():
+    # A voice at -16 LUFS and a track mastered at -14 LUFS: the track must come
+    # down 21 dB to sit at -35 LUFS, 19 dB under the voice.
+    mix = music_mix(video_seconds=185, track_seconds=262, voice_lufs=-16, track_lufs=-14)
+
+    assert mix.gain_db == pytest.approx(-21)
+
+
+def test_the_music_fades_in_over_2_seconds_and_out_over_the_last_3():
+    mix = music_mix(video_seconds=185, track_seconds=262, voice_lufs=-16, track_lufs=-14)
+
+    assert mix.fade_in_seconds == pytest.approx(2)
+    assert mix.fade_out_seconds == pytest.approx(3)
+    assert mix.fade_out_start == pytest.approx(182)
+
+
+def test_a_track_shorter_than_the_video_loops_until_the_video_ends():
+    # 3 × 70 s = 210 s covers a 185 s video; 2 × 70 s = 140 s does not.
+    assert music_mix(video_seconds=185, track_seconds=70, voice_lufs=-16, track_lufs=-14).plays == 3
+    assert music_mix(video_seconds=185, track_seconds=150, voice_lufs=-16, track_lufs=-14).plays == 2
+
+
+def test_a_track_as_long_as_the_video_or_longer_plays_once():
+    assert music_mix(video_seconds=185, track_seconds=262, voice_lufs=-16, track_lufs=-14).plays == 1
+    assert music_mix(video_seconds=185, track_seconds=185, voice_lufs=-16, track_lufs=-14).plays == 1
+
+
+def test_the_track_is_whichever_track_file_is_in_the_music_folder(tmp_path: Path):
+    (tmp_path / "SOURCE.md").write_text("出處與授權", encoding="utf-8")
+    (tmp_path / "track.mp3").write_bytes(b"ID3")
+
+    assert music_track(tmp_path) == tmp_path / "track.mp3"
+
+
+def test_no_track_or_an_empty_one_stops_the_build_naming_the_folder(tmp_path: Path):
+    with pytest.raises(MusicMissing) as failure:
+        music_track(tmp_path)
+    assert str(tmp_path) in str(failure.value)
+
+    (tmp_path / "track.ogg").write_bytes(b"")
+    with pytest.raises(MusicMissing):
+        music_track(tmp_path)
+
+
+def test_two_tracks_stop_the_build_because_the_choice_would_be_a_guess(tmp_path: Path):
+    (tmp_path / "track.ogg").write_bytes(b"OggS")
+    (tmp_path / "track.mp3").write_bytes(b"ID3")
+
+    with pytest.raises(MusicMissing) as failure:
+        music_track(tmp_path)
+    assert "track.mp3" in str(failure.value) and "track.ogg" in str(failure.value)
