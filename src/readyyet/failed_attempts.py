@@ -1,6 +1,6 @@
 """Attempt limits: one shared mechanism for counting failed attempts.
 
-A `FailedAttemptLimit` counts failures per client key in fixed windows: check
+A `FailedAttemptLimit` counts failures per client key in fixed `WINDOW`s: check
 before the action (429 with the limit's own error once the count has reached
 its threshold, so even a valid attempt is refused until the window ends), and
 record after a failure. Successes are never counted.
@@ -13,8 +13,8 @@ connection's peer address, since any client can send that header itself. Only
 the key's HMAC is stored, in the `failed_attempts` table through the Store, so
 this works on D1 with no extra service: one extra read per attempt, and two
 writes on a failure. Recording a failure also drops every row from earlier
-windows, whatever its limit, so limits sharing the table must use the same
-window length. The check and the count are separate statements, not one atomic
+windows, whatever its limit, which is why every limit uses this module's one
+`WINDOW` rather than its own. The check and the count are separate statements, not one atomic
 step, so a burst of concurrent attempts can go slightly past the threshold.
 """
 
@@ -36,11 +36,17 @@ def client_address(request: Request) -> str:
     return address
 
 
+WINDOW = timedelta(minutes=10)
+"""The one window length every limit counts in (see the module docstring)."""
+
+WINDOW_MINUTES = int(WINDOW.total_seconds() // 60)
+"""`WINDOW` in whole minutes, for API descriptions."""
+
+
 @dataclass(frozen=True)
 class FailedAttemptLimit:
     prefix: str
     threshold: int
-    window: timedelta
     code: str
     message: str
 
@@ -49,7 +55,7 @@ class FailedAttemptLimit:
         return token_hash(settings_of(request), raw)
 
     def _window_start(self, now: datetime) -> str:
-        seconds = int(self.window.total_seconds())
+        seconds = int(WINDOW.total_seconds())
         epoch = int(now.timestamp()) // seconds * seconds
         return iso(datetime.fromtimestamp(epoch, UTC))
 

@@ -144,6 +144,21 @@ test("signing in without a connection says so in the shared network wording", as
   expect(findLatinLetters()).toEqual([]);
 });
 
+test("a wrong login or password shows the Chinese message, with no English", async () => {
+  renderApp("/vendor", {
+    "GET /api/vendor/me": notSignedIn,
+    "POST /api/vendor/sign-in": {
+      status: 401,
+      body: { code: "invalid_credentials", message: "Login or password is wrong.", field: null },
+    },
+  });
+  fireEvent.change(await screen.findByLabelText("帳號"), { target: { value: "oyster" } });
+  fireEvent.change(screen.getByLabelText("密碼"), { target: { value: "wrong" } });
+  fireEvent.click(screen.getByRole("button", { name: "登入" }));
+  expect((await screen.findByRole("alert")).textContent).toBe("帳號或密碼錯誤");
+  expect(findLatinLetters()).toEqual([]);
+});
+
 test("signing in too many times shows the Chinese wait message, with no English", async () => {
   renderApp("/vendor", {
     "GET /api/vendor/me": notSignedIn,

@@ -158,12 +158,12 @@ async def test_logs_from_sign_in_attempts_contain_no_password_token_or_cookie(
 ):
     caplog.set_level(logging.DEBUG)
     signed_in = await sign_in(client, vendor.login, vendor.password)
-    cookie = signed_in.cookies[COOKIE]
+    session_token = signed_in.cookies[COOKIE]  # the cookie's value is the session token
     await guess(client, vendor, LIMIT)
     assert (await sign_in(client, vendor.login, vendor.password)).status_code == 429
     await client.get("/api/vendor/me")
 
-    secrets = [vendor.password, cookie, *(f"wrong-{i}" for i in range(LIMIT))]
+    secrets = [vendor.password, session_token, *(f"wrong-{i}" for i in range(LIMIT))]
     server_lines = [r.getMessage() for r in caplog.records if not r.name.startswith("httpx")]
     assert "POST /api/vendor/sign-in 429" in server_lines
     for line in server_lines:

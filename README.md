@@ -53,7 +53,7 @@ Seeded ./readyyet.db: Market 1, 5 Vendors
 
 `uv run pytest`（2026-12-14 在本機執行）：**113 passed**，約 20 秒。
 
-`npm test`（在 `frontend/`，2026-12-14 在本機執行）：**31 passed**，不到 1 秒（Vitest + jsdom）。
+`npm test`（在 `frontend/`，2026-12-14 在本機執行）：**32 passed**，不到 1 秒（Vitest + jsdom）。
 
 測試有兩個接縫。後端是 HTTP API：pytest 對 FastAPI app 送真正的 HTTP 請求，每個測試用一個新的、已 seed 的 SQLite，只檢查用戶端看得到的東西（狀態碼、回應內容、cookie），不查資料表、不呼叫內部函式。測試檔在 `tests/`，涵蓋：完整流程、號碼分配（從 1 開始、999 之後回到 1、跳過還在用的號碼、05:00 換日、00:30 仍算前一個 Market day、同時發號不重複、999 個號碼都在用時回 409）、所有不允許的狀態轉換回 409 且 Ticket 不變、四項安全風險（見下方）、Claim 次數限制、登入次數限制、錯誤格式與 422、log 不含祕密、Swagger 與 OpenAPI。
 
@@ -289,6 +289,14 @@ uvx --from workers-py pywrangler d1 execute readyyet --remote --file seed-d1.sql
 (cd frontend && npm ci && npm run build)
 uvx --from workers-py pywrangler deploy
 ```
+
+**更新已存在的 D1：** 舊版的次數資料表叫 `claim_attempts`，這一版改名為 `failed_attempts`。已經 seed 過舊版的 D1，要在部署這一版之前先改名，否則 Claim 與登入都會回 500：
+
+```sh
+uvx --from workers-py pywrangler d1 execute readyyet --remote --command "ALTER TABLE claim_attempts RENAME TO failed_attempts;"
+```
+
+（重新 seed 也可以，seed 會刪掉舊的 `claim_attempts`，但會清空所有資料。）
 
 部署後對 <https://readyyet.yiminman.com> 跑了一次冒煙測試（2026-12-14），結果全部符合預期：首頁與 `/docs` 回 200；錯誤密碼 401 `invalid_credentials`；正確密碼 200，cookie 帶 `Secure`；發出第 1 號 Ticket；未 Claim 就標可取餐 409 `move_not_allowed`；Claim 成功；另一個 Board 再 Claim 同一張 409 `already_claimed`；標可取餐後 Board 顯示「阿婆蚵仔煎 1 號 ready」與 1 個 Map 圖釘；標已取餐 200；沒有 Board cookie 讀 Board 401 `no_board`。
 

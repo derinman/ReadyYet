@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Path, Request, Response
 from pydantic import BaseModel, Field
 
-from readyyet import claim_limit, claims, ticket_rules
+from readyyet import claim_limit, claims, failed_attempts, ticket_rules
 from readyyet.claims import CurrentBoard
 from readyyet.db import Row
 from readyyet.deps import Clock, StoreDep, get_clock
@@ -71,7 +71,7 @@ def _board_ticket(row: Row) -> BoardTicket:
     "already on this Board succeeds and changes nothing. 404 for an unknown code; 409 "
     "`already_claimed` if another Board holds it, `ticket_closed` if it was Cancelled. 429 `too_many_claims` after "
     f"{claim_limit.CLAIMS.threshold} unknown codes from one client address within "
-    f"{int(claim_limit.CLAIMS.window.total_seconds() // 60)} minutes.",
+    f"{failed_attempts.WINDOW_MINUTES} minutes.",
     responses=error_responses(404, 409, 429),
 )
 async def claim(

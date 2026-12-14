@@ -63,12 +63,19 @@ export default function SignInForm({ onSignedIn }: { onSignedIn: (vendor: Vendor
   );
 }
 
+type SignInErrorCode = "invalid_credentials" | "too_many_sign_ins";
+
+/** A Chinese message for every error code a sign-in can get.
+ * The API's English `message` is never shown. */
+const SIGN_IN_FAILURE: Record<SignInErrorCode, string> = {
+  invalid_credentials: "帳號或密碼錯誤",
+  too_many_sign_ins: "嘗試太多次了，請 10 分鐘後再試，或聯絡主辦單位。",
+};
+
 function signInMessage(error: unknown): string {
-  if (error instanceof ApiError && error.status === 401) return "帳號或密碼錯誤";
-  if (error instanceof ApiError && error.code === "too_many_sign_ins") {
-    return "嘗試太多次了，請 10 分鐘後再試，或聯絡主辦單位。";
-  }
   if (isConnectionError(error)) return CONNECTION_ERROR_MESSAGE;
+  if (error instanceof ApiError && Object.hasOwn(SIGN_IN_FAILURE, error.code))
+    return SIGN_IN_FAILURE[error.code as SignInErrorCode];
   return "登入失敗，請再試一次";
 }
 
