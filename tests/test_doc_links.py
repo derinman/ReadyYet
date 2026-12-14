@@ -1,0 +1,37 @@
+"""The docs seam: every relative link in the README and in the Markdown pages
+under docs/ points to a file or folder that exists in the repo, so a reader
+who follows one never hits a dead end. Wording and layout are checked in
+review, not here."""
+
+import re
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+
+PAGES = [ROOT / "README.md", *sorted((ROOT / "docs").rglob("*.md"))]
+
+FENCE = re.compile(r"^(```|~~~).*?^\1", re.MULTILINE | re.DOTALL)
+INLINE_CODE = re.compile(r"`[^`\n]*`")
+LINK = re.compile(r"\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)")
+NOT_RELATIVE = re.compile(r"^(?:[a-z][a-z0-9+.-]*:|#)", re.IGNORECASE)
+
+
+def relative_links(page: Path) -> list[str]:
+    text = INLINE_CODE.sub("", FENCE.sub("", page.read_text(encoding="utf-8")))
+    return [target for target in LINK.findall(text) if not NOT_RELATIVE.match(target)]
+
+
+def resolve(page: Path, target: str) -> Path:
+    path = target.split("#", 1)[0].split("?", 1)[0]
+    if path.startswith("/"):
+        return ROOT / path.lstrip("/")
+    return page.parent / path
+
+
+@pytest.mark.parametrize("page", PAGES, ids=lambda page: str(page.relative_to(ROOT)))
+def test_every_relative_link_points_to_a_file_in_the_repo(page: Path):
+    broken = [target for target in relative_links(page) if not resolve(page, target).exists()]
+
+    assert broken == [], f"{page.relative_to(ROOT)} links to missing files: {broken}"

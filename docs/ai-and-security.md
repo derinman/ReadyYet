@@ -61,7 +61,7 @@
 
 ## 我怎麼發現、怎麼修正？
 
-1. **Claim 次數限制**：是 MVP 做完後那次對照規格的審查抓到的。修正方式是加一個設定 `behind_cloudflare`，只有 Cloudflare Worker 會打開它；其他情況一律用連線本身的位址。新增的測試 `test_a_made_up_cloudflare_header_does_not_escape_the_limit_locally` 證明偽造的標頭躲不過限制，那段錯誤的註解也改寫了，README 寫明這個限制的取捨。後來做登入次數限制時，也照同樣的規則寫了同名的測試。
+1. **Claim 次數限制**：是 MVP 做完後那次對照規格的審查抓到的。修正方式是加一個設定 `behind_cloudflare`，只有 Cloudflare Worker 會打開它；其他情況一律用連線本身的位址。新增的測試 `test_a_made_up_cloudflare_header_does_not_escape_the_limit_locally` 證明偽造的標頭躲不過限制，那段錯誤的註解也改寫了，這個限制的取捨寫在[次數限制](https://github.com/derinman/ReadyYet/blob/main/docs/rate-limits.md)這一頁。後來做登入次數限制時，也照同樣的規則寫了同名的測試。
 2. **登入次數限制**：是我拿挑戰簡報要 AI 逐條檢查初版時找出來的。修正是 RY_16：同一個帳號從同一個位址錯 5 次就鎖 10 分鐘，鎖住時連正確密碼也拒絕；和 Claim 次數限制共用同一套計數，加了 13 個測試。重新部署後，我自己在正式網站上連錯 5 次，確認真的登不進去，過了 10 分鐘才又能登入。
 
 這兩次之後，每個規格做完都固定再派兩個 agent 審查（一個看規範、一個看規格），每一份報告我都讀過才合併；每項安全風險都要有測試和實際操作的結果，寫進上面的表格。
