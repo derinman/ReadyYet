@@ -2,6 +2,8 @@
 
 在夜市、音樂祭美食區或市集，Customer 點餐後拿到一張油膩的號碼牌，只能走回攤位問「好了沒」。ReadyYet 把號碼牌換成 Ticket：Vendor 在手機按「+」產生一次性的 QR code，Customer 用手機相機掃描（Claim），不用裝 App、不用註冊。之後 Customer 的 Board 會在同一頁顯示他在這個 Market 裡所有 Vendor 的 Ticket（攤名、號碼、狀態）與一張 Map；Vendor 標記「可取餐」後，Board 在幾秒內顯示，並震動、發出聲音。ReadyYet 不碰餐點與付款，Vendor 照常收現金、LINE Pay。
 
+**線上展示**：<https://readyyet.yiminman.com>（Vendor 畫面在 [/vendor](https://readyyet.yiminman.com/vendor)，API 文件在 [/docs](https://readyyet.yiminman.com/docs)）。示範 Vendor 帳號與密碼請向作者索取。
+
 本 MVP 的評分重點是後端：一組 HTTP API（在 Swagger 上操作完整的 Ticket 流程並強制所有規則），上面有兩個 React 小頁面（Vendor 畫面與 Board）供展示。用語見 [GLOSSARY.md](GLOSSARY.md)；資料存取的決策見 [docs/adr/](docs/adr/)。
 
 ## 需求
@@ -213,19 +215,23 @@ uvx --from workers-py pywrangler dev               # http://localhost:8787
 
 全部符合預期。`wrangler dev` 的終端機每個請求印一行 `readyyet.request METHOD ROUTE STATUS [vendor:id]`，不含 token 或 Claim code。
 
-### 部署到 Cloudflare（尚未執行，需要你的帳號）
+### 部署到 Cloudflare
+
+已部署在 <https://readyyet.yiminman.com>（2026-12-14）。`wrangler.jsonc` 已填入這個 D1 的 `database_id`，並用 `routes` 把 Worker 掛在自訂網域 `readyyet.yiminman.com`（Cloudflare 自動建立 DNS 紀錄與憑證，該網域須在同一個 Cloudflare 帳號）。部署到自己的帳號時，換掉 `database_id` 與 `routes`。
 
 ```sh
 npx wrangler login
-npx wrangler d1 create readyyet          # 把印出的 database_id 貼到 wrangler.jsonc
-uvx --from workers-py pywrangler secret put READYYET_SECRET_KEY    # 貼上一組隨機字串
+npx wrangler d1 create readyyet          # 把印出的 database_id 填進 wrangler.jsonc 的 DB binding
+python3 -c 'import secrets;print(secrets.token_urlsafe(32))' | uvx --from workers-py pywrangler secret put READYYET_SECRET_KEY
 READYYET_DEMO_PASSWORD=<示範密碼> uv run seed-d1
 uvx --from workers-py pywrangler d1 execute readyyet --remote --file seed-d1.sql
 (cd frontend && npm ci && npm run build)
-uvx --from workers-py pywrangler deploy  # 網址為 https://readyyet.<你的子網域>.workers.dev
+uvx --from workers-py pywrangler deploy
 ```
 
-`wrangler.jsonc` 的 `vars` 已設定 `READYYET_SECURE_COOKIES=1`，部署後 cookie 都帶 Secure（`*.workers.dev` 是 HTTPS）。
+部署後對 <https://readyyet.yiminman.com> 跑了一次冒煙測試（2026-12-14），結果全部符合預期：首頁與 `/docs` 回 200；錯誤密碼 401 `invalid_credentials`；正確密碼 200，cookie 帶 `Secure`；發出第 1 號 Ticket；未 Claim 就標可取餐 409 `move_not_allowed`；Claim 成功；另一個 Board 再 Claim 同一張 409 `already_claimed`；標可取餐後 Board 顯示「阿婆蚵仔煎 1 號 ready」與 1 個 Map 圖釘；標已取餐 200；沒有 Board cookie 讀 Board 401 `no_board`。
+
+`wrangler.jsonc` 的 `vars` 已設定 `READYYET_SECURE_COOKIES=1`，部署後 cookie 都帶 Secure（自訂網域與 `*.workers.dev` 都是 HTTPS）。
 
 免費方案的限制：每個請求 10 ms CPU（D1 與網路等待不算；密碼雜湊走 WebCrypto 原生實作），每天 100,000 個請求。Board 每 5 秒更新一次，一個開著的 Board 每小時約 720 個請求，所以每天約可撐 140 個 Board 小時（假設：只算 Board 的更新請求，不含 Vendor 畫面每 5 秒的更新與其他操作；未實測），示範用足夠。實際部署後的 CPU 用量尚未量測。
 
