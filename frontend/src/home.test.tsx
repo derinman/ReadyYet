@@ -117,11 +117,35 @@ test("the 工作看板 link explains why the Trello board is in English", () => 
   expect(item.textContent).toMatch(/原始紀錄/);
 });
 
-test("with no video file yet, the video slot shows a placeholder and fetches nothing", () => {
+test("the video slot plays the site's own demo video in a plain <video> with controls", () => {
   const { fetch } = renderApp("/");
   const slot = screen.getByRole("region", { name: "成果展示影片" });
-  expect(within(slot).getByText(/影片製作中/)).toBeTruthy();
+  const videos = slot.querySelectorAll("video");
+  expect(videos).toHaveLength(1);
+  const video = videos[0];
+  expect(video.hasAttribute("controls")).toBe(true);
+  expect(video.getAttribute("src")).toBe("/video/readyyet-demo.mp4");
+  // Served by the site itself: no third-party player is embedded.
+  expect(slot.querySelector("iframe")).toBeNull();
   expect(fetch).not.toHaveBeenCalled();
+});
+
+test("怎麼運作 shows a screenshot of the real app for each of its three steps", () => {
+  renderApp("/");
+  const steps = screen
+    .getByRole("heading", { level: 2, name: "怎麼運作" })
+    .closest("section")!
+    .querySelector("ol")!;
+  const shots = within(steps)
+    .getAllByRole("listitem")
+    .map((step) => within(step).getByRole("img"));
+  expect(shots.map((img) => img.getAttribute("src"))).toEqual([
+    "/screens/02-vendor-qr-code.webp",
+    "/screens/03-board-waiting.webp",
+    "/screens/06-board-ready.webp",
+  ]);
+  for (const img of shots) expect(img.getAttribute("alt")).toMatch(/[\u4e00-\u9fff]/);
+  expect(within(steps).queryByText("截圖準備中")).toBeNull();
 });
 
 test("親自試用 lists four try-it steps and warns about the 5-wrong-passwords lockout", () => {

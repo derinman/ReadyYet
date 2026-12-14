@@ -9,11 +9,29 @@ import MarkdownDocument from "./MarkdownDocument";
 // 評審導覽 for reviewers, with deliverables A–D. Section order is settled
 // (RY_22); headings and button labels stay Chinese, body text may use Latin.
 
+// Each step's screenshot is the top of a still from the real app
+// (`uv run --group stills stills`), downscaled to 360 px wide (RY_28).
 const HOW_STEPS = [
-  { title: "攤商按「＋」發號碼牌", body: "畫面上馬上出現一張 QR code。" },
-  { title: "顧客用相機掃描認領", body: "不用下載 App，也不用註冊，手機上就有「我的號碼牌」。" },
-  { title: "餐好了，手機叫你", body: "攤商按「可取餐」，顧客的手機立刻震動、響提示音。" },
+  {
+    title: "攤商按「＋」發號碼牌",
+    body: "畫面上馬上出現一張 QR code。",
+    shot: { src: "/screens/02-vendor-qr-code.webp", alt: "攤商畫面：評審試用攤的 1 號和它的 QR code" },
+  },
+  {
+    title: "顧客用相機掃描認領",
+    body: "不用下載 App，也不用註冊，手機上就有「我的號碼牌」。",
+    shot: { src: "/screens/03-board-waiting.webp", alt: "顧客的「我的號碼牌」：評審試用攤 1 號，製作中，下面是攤位地圖" },
+  },
+  {
+    title: "餐好了，手機叫你",
+    body: "攤商按「可取餐」，顧客的手機立刻震動、響提示音。",
+    shot: { src: "/screens/06-board-ready.webp", alt: "顧客的「我的號碼牌」：評審試用攤 1 號，可取餐" },
+  },
 ];
+
+// Built by `uv run --group stills video` into public/video/ (gitignored), so
+// the site serves it itself; no third-party player (RY_28).
+const DEMO_VIDEO = "/video/readyyet-demo.mp4";
 
 // The shared diagrams in public/diagrams/, also used by the video build (RY_22).
 const FLOW_DIAGRAM = {
@@ -68,16 +86,6 @@ function GuideHeading({ letter, children }: { letter?: string; children: ReactNo
   );
 }
 
-function Placeholder({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return (
-    <div
-      className={`flex items-center justify-center rounded-lg border border-dashed border-neutral-700 bg-neutral-900 text-sm text-neutral-500 ${className}`}
-    >
-      {children}
-    </div>
-  );
-}
-
 function Diagram({ src, alt }: { src: string; alt: string }) {
   return <img src={src} alt={alt} width={1600} height={900} className="h-auto w-full rounded-lg" />;
 }
@@ -111,7 +119,15 @@ export default function LandingPage() {
       </header>
 
       <section id="video" aria-label="成果展示影片" className="mx-auto max-w-3xl scroll-mt-4 px-6">
-        <Placeholder className="aspect-video">展示影片製作中，完成後會放在這裡。</Placeholder>
+        <video
+          src={DEMO_VIDEO}
+          controls
+          preload="metadata"
+          playsInline
+          width={1920}
+          height={1080}
+          className="aspect-video h-auto w-full rounded-lg bg-neutral-900"
+        />
       </section>
 
       <Section id="how" title="怎麼運作">
@@ -122,7 +138,14 @@ export default function LandingPage() {
               <div className="text-3xl font-bold text-amber-400">{i + 1}</div>
               <p className="mt-2 font-semibold">{step.title}</p>
               <p className="mt-1 text-sm text-neutral-400">{step.body}</p>
-              <Placeholder className="mt-3 h-32">截圖準備中</Placeholder>
+              <img
+                src={step.shot.src}
+                alt={step.shot.alt}
+                width={360}
+                height={466}
+                loading="lazy"
+                className="mt-3 h-auto w-full rounded-lg border border-neutral-800"
+              />
             </li>
           ))}
         </ol>
