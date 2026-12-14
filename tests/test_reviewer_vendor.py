@@ -10,14 +10,12 @@ the seed command's printed output, status codes, response bodies.
 import asyncio
 import logging
 import sqlite3
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import Awaitable, Callable
 
-import httpx
 import pytest
 
 from readyyet import cli
-from readyyet.app import create_app
-from readyyet.db.sqlite import SqliteDatabase
+from conftest import claim, sign_in
 
 REVIEWER_LOGIN = "reviewer"
 REVIEWER_NAME = "評審試用攤"
@@ -65,35 +63,6 @@ def seed(request, monkeypatch, capsys, settings, tmp_path) -> Callable[..., Awai
     return run
 
 
-@pytest.fixture
-async def phones(settings) -> AsyncIterator[Callable[[], httpx.AsyncClient]]:
-    """Make HTTP clients (one per phone, each with its own cookies) on an app
-    that opens the seeded database at its first use."""
-    state: dict = {}
-    clients: list[httpx.AsyncClient] = []
-
-    async def app(scope, receive, send):
-        if "app" not in state:
-            state["db"] = await SqliteDatabase.open(settings.db_path)
-            state["app"] = create_app(settings, db=state["db"])
-        await state["app"](scope, receive, send)
-
-    def make() -> httpx.AsyncClient:
-        c = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://testserver")
-        clients.append(c)
-        return c
-
-    yield make
-    for c in clients:
-        await c.aclose()
-    if "db" in state:
-        await state["db"].close()
-
-
-async def sign_in(phone, login, password) -> httpx.Response:
-    return await phone.post("/api/vendor/sign-in", json={"login": login, "password": password})
-
-
 async def test_the_reviewer_vendor_signs_in_with_the_configured_password(seed, phones):
     await seed(READYYET_DEMO_PASSWORD=DEMO_PASSWORD, READYYET_REVIEWER_PASSWORD=REVIEWER_PASSWORD)
 
@@ -101,11 +70,6 @@ async def test_the_reviewer_vendor_signs_in_with_the_configured_password(seed, p
 
     assert signed_in.status_code == 200
     assert signed_in.json()["display_name"] == REVIEWER_NAME
-
-
-async def claim(customer, ticket) -> None:
-    code = ticket["claim_url"].removeprefix("/claim/")
-    assert (await customer.post("/api/claims", json={"code": code})).status_code == 200
 
 
 async def test_the_reviewer_vendor_moves_its_own_ticket_and_the_board_shows_its_pin(

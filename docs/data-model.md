@@ -20,8 +20,8 @@
 資料表之間都用 `REFERENCES` 外鍵連起來：
 
 - 一個市集有多個攤商（`vendors.market_id`），一個攤商有多張號碼牌（`tickets.vendor_id`）。號碼牌沒有自己的 `market_id`，它屬於哪個市集，就看它的攤商。
-- 一個市集有多個 Board（`boards.market_id`）。同一位顧客在每個市集各有一個 Board。
-- 一張號碼牌屬於零或一個 Board（`tickets.board_id`）：認領之前不屬於任何 Board，認領之後剛好屬於一個。
+- 一個市集有很多個「我的號碼牌」（`boards.market_id`）。同一位顧客在每個市集各有一個「我的號碼牌」。
+- 一張號碼牌最多出現在一個「我的號碼牌」上（`tickets.board_id`）：認領之前不在任何人的「我的號碼牌」上，認領之後就只在認領的那位顧客那裡。
 - 一個攤商可以有多個 session（`vendor_sessions.vendor_id`），所以同一個攤商能在好幾支手機上同時登入。
 - `failed_attempts` 不連到其他資料表。
 
@@ -29,6 +29,6 @@
 
 - **部分唯一索引 `tickets_live_number`**：在 `state IN ('waiting', 'ready')` 的號碼牌之間，(`vendor_id`, `market_day`, `number`) 不能重複。也就是說，同一個攤商在同一個 Market day，不會有兩張號碼相同、還在製作中或可取餐的號碼牌。這是同時發號時的最後一道防線：發號撞到這個索引，就換下一個號碼重試。
 - **CHECK**：`tickets.state` 只能是 `waiting`、`ready`、`collected`、`cancelled`；`tickets.number` 在 1 到 999 之間；`vendors.pin_x` 和 `pin_y` 在 0 到 1 之間。
-- **UNIQUE**：`tickets.claim_code_hash`（一個 Claim code 只對應一張號碼牌）、`boards.token_hash`（一個 Board token 只對應一個 Board）、`vendors.login`。
+- **UNIQUE**：`tickets.claim_code_hash`（一個 Claim code 只對應一張號碼牌）、`boards.token_hash`（一個 token 只對應一個「我的號碼牌」）、`vendors.login`。
 
 另外幾條規則不在資料表上，而是由 API 用有條件的 UPDATE 把關：哪些狀態轉換允許、號碼牌要先認領才能變成可取餐、只有它自己的攤商能移動它。這幾條的保護方式和測試，見 [AI 使用與資安紀錄](ai-and-security.md)的資安風險表。

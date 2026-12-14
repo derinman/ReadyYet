@@ -22,13 +22,18 @@ AUTOLINK = re.compile(r"<(https?://[^>\s]+)>")
 NOT_RELATIVE = re.compile(r"^(?:[a-z][a-z0-9+.-]*:|#)", re.IGNORECASE)
 
 
+def prose(page: Path) -> str:
+    """The page's text without code blocks or inline code, where links are not links."""
+    return INLINE_CODE.sub("", FENCE.sub("", page.read_text(encoding="utf-8")))
+
+
 def relative_links(page: Path) -> list[str]:
-    text = INLINE_CODE.sub("", FENCE.sub("", page.read_text(encoding="utf-8")))
+    text = prose(page)
     return [target for target in LINK.findall(text) if not NOT_RELATIVE.match(target)]
 
 
 def all_links(page: Path) -> list[str]:
-    text = INLINE_CODE.sub("", FENCE.sub("", page.read_text(encoding="utf-8")))
+    text = prose(page)
     return LINK.findall(text) + AUTOLINK.findall(text)
 
 

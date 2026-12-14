@@ -42,9 +42,7 @@ uvx --from workers-py pywrangler d1 execute readyyet --remote --file reviewer.sq
 ## 🧪 測試
 
 - `uv run pytest`：**189 passed**（2026-12-14，本機）
-- `npm test`（在 `frontend/`）：**60 passed**（2026-12-14，本機）
-
-兩邊的測試都從使用者碰得到的地方下手：後端對 app 送真正的 HTTP 請求，前端在某個網址 render 整個 App，只換掉 `fetch`。
+- `npm test`（在 `frontend/`）：**61 passed**（2026-12-14，本機）
 
 ## ✅ 驗收流程
 
@@ -57,7 +55,7 @@ uvx --from workers-py pywrangler d1 execute readyyet --remote --file reviewer.sq
 | 1 | 攤商 `oyster` 在 `/vendor` 登入 | 200，設定 httpOnly、SameSite=Lax 的 `ry_vendor_session` cookie | 200，`display_name: 阿婆蚵仔煎`，cookie 標了 HttpOnly |
 | 2 | 按「+」發號 | 201，1 號、`waiting`、還沒人認領，附一次性的認領網址 | 201，`number: 1`、`state: waiting`、`claimed: false`、`claim_url: /claim/<code>` |
 | 3 | 顧客掃 QR code（`POST /api/claims`） | 200，第一次認領時建立「我的號碼牌」和 cookie `ry_board_1` | 200，`market_id: 1`、`ticket_id: 1`，cookie 標了 HttpOnly |
-| 4 | 看攤商的清單 | 這張號碼牌顯示已被認領 | 200，1 號 `claimed: true` |
+| 4 | 看攤商的清單 | 這張號碼牌顯示已經有人認領 | 200，1 號 `claimed: true` |
 | 5 | 顧客看「我的號碼牌」 | 攤名、號碼、狀態和地圖上的位置 | 200，1 號 `waiting`、`vendor_name: 阿婆蚵仔煎`，地圖上有它的 pin |
 | 6 | 攤商按「可取餐」 | 200，`ready`；「我的號碼牌」下一次更新（每 5 秒）就看得到，手機震動、響鈴 | 200，`state: ready`；「我的號碼牌」也回 `ready` |
 | 7 | 攤商按「已取餐」 | 200，`collected`，從攤商的清單裡消失 | 200，`state: collected` |
@@ -120,9 +118,9 @@ uvx --from workers-py pywrangler d1 execute readyyet --remote --file reviewer.sq
 
 - **推播通知**：「我的號碼牌」現在每 5 秒問一次伺服器，手機鎖屏或切到別的 App 時，顧客收不到通知。之後評估網頁推播（iPhone 要先加到主畫面）或 LINE 訊息。
 - **號碼牌自動過期**：沒人認領、或可取餐後一直沒來拿的號碼牌會一直留著，也一直佔著號碼。之後在一段時間後或換日時自動結束它們。
-- **主辦單位畫面**：建立市集、新增攤商、上傳地圖、解鎖被鎖住的攤商，現在都只能靠 seed。
+- **主辦單位畫面**：建立市集、新增攤商、上傳地圖、在攤商登入失敗太多次時替他解鎖，現在都只能靠 seed。
 - **實體手機確認**：前端只在 happy-dom 裡自動測過，認領、地圖、震動和響鈴還沒在真的手機上確認。
-- **跨位址的次數限制**：登入次數限制以「位址 + 帳號」為單位，有人從很多位址分散猜同一個帳號時，只會被放慢。之後要加上跨所有位址、以帳號為單位的限制，又不能讓別人藉此把攤商鎖在外面。
+- **跨位址的次數限制**：登入次數限制以「位址 + 帳號」為單位，有人從很多位址分散猜同一個帳號時，這道限制只能拖慢他，擋不下來。之後要加上跨所有位址、以帳號為單位的限制，又不能讓別人藉此把攤商鎖在外面。
 
 ## 📚 更多文件
 
