@@ -1,6 +1,9 @@
 import type { ReactNode } from "react";
 import Wordmark from "../Wordmark";
+import aiAndSecurity from "../../../docs/ai-and-security.md?raw";
+import proposal from "../../../docs/proposal.md?raw";
 import AssumptionBadge from "./AssumptionBadge";
+import MarkdownDocument from "./MarkdownDocument";
 
 // The page at "/": a product page for Organizers and Vendors first, then
 // 評審導覽 for reviewers, with deliverables A–D. Section order is settled
@@ -156,6 +159,7 @@ export default function LandingPage() {
           </p>
 
           <GuideHeading letter="A">產品提案</GuideHeading>
+          <MarkdownDocument source={proposal} />
 
           <GuideHeading letter="B">程式碼與文件</GuideHeading>
           <ul className="space-y-3">
@@ -171,6 +175,7 @@ export default function LandingPage() {
 
           <GuideHeading letter="C">AI 使用與資安紀錄</GuideHeading>
           <Diagram {...SECURITY_DIAGRAM} />
+          <MarkdownDocument source={aiAndSecurity} />
 
           <GuideHeading letter="D">成果展示</GuideHeading>
           <p>

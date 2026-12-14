@@ -53,7 +53,9 @@ export function findLatinLetters(root: Element = document.body): string[] {
 //   expect(findLatinLettersInLabels()).toEqual([]);
 //
 // On top of ALLOWED_LATIN, a label may say "AI", and a heading may start with
-// its deliverable letter A–D ("A 產品提案"). Returns each offending label.
+// its deliverable letter A–D ("A 產品提案") or with the proposal question it
+// answers, Q1–Q5 ("Q1 誰需要它？", from docs/proposal.md). Nothing else is
+// let through. Returns each offending label.
 
 const LABEL_ALLOWED_LATIN = [...ALLOWED_LATIN, "AI"];
 const LABEL_SELECTOR = "h1, h2, h3, h4, h5, h6, button, a, [role='button']";
@@ -61,7 +63,7 @@ const LABEL_SELECTOR = "h1, h2, h3, h4, h5, h6, button, a, [role='button']";
 function labelHasLatinLetter(element: Element): boolean {
   let rest = element.getAttribute("aria-label") ?? element.textContent ?? "";
   rest = rest.trim();
-  if (/^H[1-6]$/.test(element.tagName)) rest = rest.replace(/^[A-D]\s/, "");
+  if (/^H[1-6]$/.test(element.tagName)) rest = rest.replace(/^(?:[A-D]|Q[1-5])\s/, "");
   for (const allowed of LABEL_ALLOWED_LATIN) rest = rest.split(allowed).join("");
   return /[A-Za-z]/.test(rest);
 }
