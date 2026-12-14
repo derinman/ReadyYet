@@ -12,6 +12,7 @@ tests/test_video_build.py; the bottom half drives Chromium and ffmpeg.
 """
 
 import html
+import re
 import shutil
 import subprocess
 import sys
@@ -20,14 +21,15 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from readyyet.config import REPO_ROOT
+from readyyet.video.files import has_content
 
 CHARACTERS_PER_SECOND = 5
 EXTRA_SECONDS = 1.5
 
 
 def scene_seconds(narration: str, override: float | None = None) -> float:
-    """How long a scene stays on screen: its own duration if it sets one,
-    otherwise 1 s per 5 characters of subtitle (spaces and line breaks are not
+    """How long a scene stays on screen: `override` if given (a narration
+    file's `# 秒數: N` header), otherwise 1 s per 5 characters of subtitle (spaces and line breaks are not
     read) plus 1.5 s."""
     if override is not None:
         return float(override)
@@ -50,12 +52,11 @@ class Shot:
 @dataclass(frozen=True)
 class Scene:
     """One part of the video. Its subtitles come from its narration file, one
-    cue per non-empty line; its shots share the cues in order."""
+    cue per non-empty line; its shots share the cues in order. The file can set
+    the scene's duration with a `# 秒數: N` line."""
 
     narration: str
     shots: tuple[Shot, ...]
-    # Seconds on screen, instead of the time it takes to read the subtitles.
-    seconds: float | None = None
 
 
 VENDOR = "攤商的手機"
@@ -121,6 +122,28 @@ def narration_lines(text: str) -> list[str]:
     return [line for line in lines if line and not line.startswith("#")]
 
 
+# `# 秒數: 12` or `# 秒數：7.5`: the scene's seconds on screen, instead of the
+# time it takes to read its subtitles. Like every `#` line, never shown.
+_DURATION_HEADER = re.compile(r"#\s*秒數\s*[:：]\s*(\d+(?:\.\d+)?)\s*")
+_DURATION_HEADER_START = re.compile(r"#\s*秒數")
+
+
+def narration_seconds(text: str) -> float | None:
+    """The duration a narration file sets with its `# 秒數: N` line, or None."""
+    for line in text.splitlines():
+        found = _DURATION_HEADER.fullmatch(line.strip())
+        if found:
+            return float(found.group(1))
+    return None
+
+
+def _bad_duration_header(text: str) -> bool:
+    return any(
+        _DURATION_HEADER_START.match(line.strip()) and not _DURATION_HEADER.fullmatch(line.strip())
+        for line in text.splitlines()
+    )
+
+
 def plan(narration_dir: Path, scenes: tuple[Scene, ...] = SCENES) -> Timeline:
     """When each subtitle cue and each shot starts and ends.
 
@@ -130,8 +153,9 @@ def plan(narration_dir: Path, scenes: tuple[Scene, ...] = SCENES) -> Timeline:
     shots: list[TimedShot] = []
     clock = 0.0
     for scene in scenes:
-        lines = narration_lines((narration_dir / scene.narration).read_text(encoding="utf-8"))
-        total = scene_seconds("".join(lines), scene.seconds)
+        text = (narration_dir / scene.narration).read_text(encoding="utf-8")
+        lines = narration_lines(text)
+        total = scene_seconds("".join(lines), narration_seconds(text))
         weights = [len("".join(line.split())) for line in lines]
         scene_cues = []
         start = clock
@@ -140,15 +164,21 @@ def plan(narration_dir: Path, scenes: tuple[Scene, ...] = SCENES) -> Timeline:
             scene_cues.append(Cue(start, end, line))
             start = end
         for i, shot in enumerate(scene.shots):
-            mine = [c for n, c in enumerate(scene_cues) if n * len(scene.shots) // len(scene_cues) == i]
-            shots.append(TimedShot(shot, mine[0].start, mine[-1].end))
+            shot_cues = [c for n, c in enumerate(scene_cues) if n * len(scene.shots) // len(scene_cues) == i]
+            shots.append(TimedShot(shot, shot_cues[0].start, shot_cues[-1].end))
         cues += scene_cues
         clock += total
     return Timeline(tuple(cues), tuple(shots), clock)
 
 
-def _has_file(path: Path) -> bool:
-    return path.is_file() and path.stat().st_size > 0
+def _shot_file(shot: Shot, stills_dir: Path, diagrams_dir: Path) -> tuple[Path, str] | None:
+    """The file a shot shows and the message if it is missing; None for a title card."""
+    if shot.still:
+        hint = "; run `uv run --group stills stills` first"
+        return stills_dir / shot.still, f"still {shot.still} is missing from {stills_dir}{hint}"
+    if shot.diagram:
+        return diagrams_dir / shot.diagram, f"diagram {shot.diagram} is missing from {diagrams_dir}"
+    return None
 
 
 def input_problems(
@@ -159,19 +189,16 @@ def input_problems(
     seen: set[Path] = set()
     for scene in scenes:
         for shot in scene.shots:
-            if shot.still and stills_dir / shot.still not in seen:
-                seen.add(stills_dir / shot.still)
-                if not _has_file(stills_dir / shot.still):
-                    found.append(
-                        f"still {shot.still} is missing from {stills_dir}; "
-                        "run `uv run --group stills stills` first"
-                    )
-            if shot.diagram and diagrams_dir / shot.diagram not in seen:
-                seen.add(diagrams_dir / shot.diagram)
-                if not _has_file(diagrams_dir / shot.diagram):
-                    found.append(f"diagram {shot.diagram} is missing from {diagrams_dir}")
+            file = _shot_file(shot, stills_dir, diagrams_dir)
+            if file and file[0] not in seen:
+                seen.add(file[0])
+                if not has_content(file[0]):
+                    found.append(file[1])
         path = narration_dir / scene.narration
-        lines = narration_lines(path.read_text(encoding="utf-8")) if path.is_file() else []
+        text = path.read_text(encoding="utf-8") if path.is_file() else ""
+        lines = narration_lines(text)
+        if _bad_duration_header(text):
+            found.append(f"narration {path} has a 秒數 line without a number; write e.g. `# 秒數: 12`")
         if not lines:
             found.append(f"narration {path} is missing or has no subtitle lines")
         elif len(lines) < len(scene.shots):
@@ -203,6 +230,16 @@ def output_problems(size_bytes: int, seconds: float, has_audio: bool) -> list[st
     return found
 
 
+# Either Traditional Chinese Noto family works; the first one installed is used.
+FONTS = ("Noto Sans CJK TC", "Noto Sans TC")
+
+
+def choose_font(fc_list_families: str) -> str | None:
+    """The first of FONTS that `fc-list : family` lists, or None."""
+    installed = {name.strip() for line in fc_list_families.splitlines() for name in line.split(",")}
+    return next((font for font in FONTS if font in installed), None)
+
+
 # --- Rendering: Chromium for the frames, ffmpeg for the video. ---------------
 
 STILLS_DIR = REPO_ROOT / "stills"
@@ -213,7 +250,6 @@ OUTPUT = REPO_ROOT / "video" / "build" / "readyyet-demo.mp4"
 PUBLIC_COPY = REPO_ROOT / "frontend" / "public" / "video" / "readyyet-demo.mp4"
 LOGO = REPO_ROOT / "frontend" / "public" / "logo.svg"
 
-FONT = "Noto Sans CJK TC"
 WIDTH, HEIGHT = 1920, 1080
 FPS = 30
 # Subtitle lines longer than this are split in two near the middle.
@@ -237,21 +273,24 @@ def _build(stills_dir: Path) -> None:
     for tool in ("ffmpeg", "ffprobe", "fc-list"):
         if not shutil.which(tool):
             raise BuildFailed(f"`{tool}` is not on PATH; install ffmpeg and fontconfig")
-    fonts = subprocess.run(["fc-list", f":family={FONT}"], capture_output=True, text=True).stdout
-    if not fonts.strip():
-        raise BuildFailed(f"the font {FONT} is not installed (e.g. `apt install fonts-noto-cjk`)")
+    families = subprocess.run(["fc-list", ":", "family"], capture_output=True, text=True).stdout
+    font = choose_font(families)
+    if font is None:
+        raise BuildFailed(
+            f"neither {' nor '.join(FONTS)} is installed (e.g. `apt install fonts-noto-cjk`)"
+        )
     problems = input_problems(stills_dir, DIAGRAMS_DIR, NARRATION_DIR)
     if problems:
         raise BuildFailed("inputs are missing:\n  " + "\n  ".join(problems))
 
     timeline = plan(NARRATION_DIR)
-    print(f"{len(SCENES)} scenes, {len(timeline.cues)} subtitles, {timeline.seconds:.1f} s")
+    print(f"{len(SCENES)} scenes, {len(timeline.cues)} subtitles, {timeline.seconds:.1f} s, font {font}")
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="readyyet-video-") as tmp:
         work = Path(tmp)
         print("Rendering the frames in Chromium…")
-        frames = _render_frames(timeline, stills_dir, work)
-        (work / "subtitles.ass").write_text(_ass(timeline), encoding="utf-8")
+        frames = _render_frames(timeline, stills_dir, work, font)
+        (work / "subtitles.ass").write_text(_ass(timeline, font), encoding="utf-8")
         _write_concat_list(timeline, frames, work / "frames.txt")
         print("Encoding with ffmpeg…")
         _encode(work, timeline.seconds)
@@ -267,7 +306,7 @@ def _build(stills_dir: Path) -> None:
     print(f"Copied to {PUBLIC_COPY}")
 
 
-def _render_frames(timeline: Timeline, stills_dir: Path, work: Path) -> list[Path]:
+def _render_frames(timeline: Timeline, stills_dir: Path, work: Path, font: str) -> list[Path]:
     """One 1920×1080 PNG per shot, in timeline order."""
     from playwright.sync_api import sync_playwright
 
@@ -277,7 +316,7 @@ def _render_frames(timeline: Timeline, stills_dir: Path, work: Path) -> list[Pat
         page = browser.new_page(viewport={"width": WIDTH, "height": HEIGHT})
         for n, timed in enumerate(timeline.shots, start=1):
             frame = work / f"frame-{n:02d}.png"
-            (work / "frame.html").write_text(_frame_html(timed.shot, stills_dir), encoding="utf-8")
+            (work / "frame.html").write_text(_frame_html(timed.shot, stills_dir, font), encoding="utf-8")
             page.goto((work / "frame.html").as_uri())
             page.wait_for_load_state("load")
             page.evaluate("document.fonts.ready")
@@ -287,10 +326,10 @@ def _render_frames(timeline: Timeline, stills_dir: Path, work: Path) -> list[Pat
     return frames
 
 
-_FRAME_CSS = f"""
+_FRAME_CSS = """
 * {{ margin: 0; box-sizing: border-box; }}
-html, body {{ width: {WIDTH}px; height: {HEIGHT}px; background: #0a0a0a; color: #f5f5f5;
-  font-family: "{FONT}", sans-serif; overflow: hidden; }}
+html, body {{ width: {width}px; height: {height}px; background: #0a0a0a; color: #f5f5f5;
+  font-family: "{font}", sans-serif; overflow: hidden; }}
 .mark {{ position: absolute; top: 40px; left: 56px; display: flex; align-items: center; gap: 14px;
   font-size: 36px; font-weight: 700; }}
 .mark img {{ width: 48px; height: 48px; }}
@@ -305,7 +344,7 @@ html, body {{ width: {WIDTH}px; height: {HEIGHT}px; background: #0a0a0a; color: 
 """
 
 
-def _frame_html(shot: Shot, stills_dir: Path) -> str:
+def _frame_html(shot: Shot, stills_dir: Path, font: str) -> str:
     def uri(path: Path) -> str:
         return html.escape(path.resolve().as_uri())
 
@@ -317,7 +356,8 @@ def _frame_html(shot: Shot, stills_dir: Path) -> str:
         body = f'<div class="stage"><img class="diagram" src="{uri(DIAGRAMS_DIR / shot.diagram)}"></div>'
     else:
         body = f'{mark}<div class="stage"><div class="card">{html.escape(shot.card or "")}</div></div>'
-    return f'<!DOCTYPE html><html lang="zh-Hant-TW"><meta charset="utf-8"><style>{_FRAME_CSS}</style><body>{body}</body></html>'
+    css = _FRAME_CSS.format(width=WIDTH, height=HEIGHT, font=font)
+    return f'<!DOCTYPE html><html lang="zh-Hant-TW"><meta charset="utf-8"><style>{css}</style><body>{body}</body></html>'
 
 
 _BREAK_AFTER = "，、。：；？！」"
@@ -351,8 +391,8 @@ def _ass_time(seconds: float) -> str:
     return f"{h}:{m:02d}:{s:02d}.{cs:02d}"
 
 
-def _ass(timeline: Timeline) -> str:
-    """The subtitles as an ASS file: white Noto Sans CJK TC, outlined, at the bottom."""
+def _ass(timeline: Timeline, font: str) -> str:
+    """The subtitles as an ASS file: white, in `font`, outlined, at the bottom."""
     header = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {WIDTH}
@@ -362,7 +402,7 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Default,{FONT},54,&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,3,0,2,80,80,36,1
+Style: Default,{font},54,&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,3,0,2,80,80,36,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text

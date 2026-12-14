@@ -9,6 +9,7 @@ import pytest
 
 from readyyet.video.build import (
     SCENES,
+    choose_font,
     Scene,
     Shot,
     input_problems,
@@ -125,16 +126,24 @@ def test_editing_a_narration_file_changes_its_subtitle_and_its_timing(tmp_path: 
     assert after.seconds == pytest.approx(before.seconds + 1)
 
 
-def test_a_scene_with_its_own_duration_spreads_its_cues_over_it(tmp_path: Path):
-    scenes = (Scene("a.txt", (Shot(card="開場"),), seconds=10),)
-    (tmp_path / "a.txt").write_text("一\n一二三", encoding="utf-8")
+def test_a_narration_file_can_set_its_scenes_duration_with_a_header_line(tmp_path: Path):
+    scenes = (Scene("a.txt", (Shot(card="開場"),)),)
+    (tmp_path / "a.txt").write_text("# 秒數: 10\n一\n一二三", encoding="utf-8")
 
     timeline = plan(tmp_path, scenes)
 
-    assert [(c.start, c.end) for c in timeline.cues] == [
-        (pytest.approx(0), pytest.approx(2.5)),
-        (pytest.approx(2.5), pytest.approx(10)),
+    assert [(c.start, c.end, c.text) for c in timeline.cues] == [
+        (pytest.approx(0), pytest.approx(2.5), "一"),
+        (pytest.approx(2.5), pytest.approx(10), "一二三"),
     ]
+    assert timeline.seconds == pytest.approx(10)
+
+
+def test_the_duration_header_accepts_a_fraction_and_a_full_width_colon(tmp_path: Path):
+    scenes = (Scene("a.txt", (Shot(card="開場"),)),)
+    (tmp_path / "a.txt").write_text("# 暫定稿\n#秒數：7.5\n一二三", encoding="utf-8")
+
+    assert plan(tmp_path, scenes).seconds == pytest.approx(7.5)
 
 
 def test_lines_starting_with_a_hash_are_notes_not_subtitles(tmp_path: Path):
@@ -210,6 +219,13 @@ def test_a_scene_needs_a_subtitle_line_for_each_of_its_shots(inputs):
     assert "2" in problem
 
 
+def test_a_duration_header_without_a_number_is_named(inputs):
+    (inputs["narration"] / "a.txt").write_text("# 秒數: 十\n流程圖", encoding="utf-8")
+    [problem] = problems(inputs)
+    assert "a.txt" in problem
+    assert "秒數" in problem
+
+
 MIB = 1024 * 1024
 
 
@@ -242,3 +258,19 @@ def test_an_audio_track_fails_because_the_video_is_silent():
 
 def test_every_problem_is_reported_at_once():
     assert len(output_problems(size_bytes=30 * MIB, seconds=400, has_audio=True)) == 3
+
+
+FC_LIST_CJK = "Noto Sans CJK TC,Noto Sans CJK TC Medium\nNoto Sans Mono CJK TC\nDejaVu Sans\n"
+FC_LIST_TC = "DejaVu Sans\nNoto Sans TC,Noto Sans TC Thin\n"
+
+
+def test_the_build_uses_noto_sans_cjk_tc_when_it_is_installed():
+    assert choose_font(FC_LIST_CJK) == "Noto Sans CJK TC"
+
+
+def test_the_build_also_accepts_noto_sans_tc():
+    assert choose_font(FC_LIST_TC) == "Noto Sans TC"
+
+
+def test_no_traditional_chinese_noto_font_means_no_font():
+    assert choose_font("DejaVu Sans\nNoto Sans Mono CJK TC\n") is None
