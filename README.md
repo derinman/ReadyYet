@@ -55,7 +55,7 @@ Seeded ./readyyet.db: Market 1, 5 Vendors
 
 `npm test`（在 `frontend/`，2026-12-14 在本機執行）：**30 passed**，不到 1 秒（Vitest + jsdom）。
 
-測試有兩個接縫。後端是 HTTP API：pytest 對 FastAPI app 送真正的 HTTP 請求，每個測試用一個新的、已 seed 的 SQLite，只檢查用戶端看得到的東西（狀態碼、回應內容、cookie），不查資料表、不呼叫內部函式。測試檔在 `tests/`，涵蓋：完整流程、號碼分配（從 1 開始、999 之後回到 1、跳過還在用的號碼、05:00 換日、00:30 仍算前一個 Market day、同時發號不重複、999 個號碼都在用時回 409）、所有不允許的狀態轉換回 409 且 Ticket 不變、三項安全風險（見下方）、Claim 次數限制、錯誤格式與 422、log 不含祕密、Swagger 與 OpenAPI。
+測試有兩個接縫。後端是 HTTP API：pytest 對 FastAPI app 送真正的 HTTP 請求，每個測試用一個新的、已 seed 的 SQLite，只檢查用戶端看得到的東西（狀態碼、回應內容、cookie），不查資料表、不呼叫內部函式。測試檔在 `tests/`，涵蓋：完整流程、號碼分配（從 1 開始、999 之後回到 1、跳過還在用的號碼、05:00 換日、00:30 仍算前一個 Market day、同時發號不重複、999 個號碼都在用時回 409）、所有不允許的狀態轉換回 409 且 Ticket 不變、四項安全風險（見下方）、Claim 次數限制、登入次數限制、錯誤格式與 422、log 不含祕密、Swagger 與 OpenAPI。
 
 前端是整個 App：`frontend/src/test/renderApp.tsx` 在某個網址 render 整個 App（和瀏覽器載入 `index.html` 後一樣），只把 `fetch` 換成預先設定的 API 回應，從畫面上看得到的文字與角色檢查結果，不測個別元件。測試檔在 `frontend/src/` 下的 `*.test.tsx`，涵蓋：首頁、Claim 頁的各種失敗訊息、Board、Vendor 畫面，以及畫面上沒有英文。
 
@@ -123,13 +123,14 @@ Customer 沒掃 QR code 時，系統無法通知他，所以 Vendor 必須喊號
 | 沒有 Board cookie 就看 Board | 401 `no_board` |
 | Claim body 少了 `code` | 422 `{"code":"validation_error","message":"code: Field required","field":"code"}` |
 
-## 三項安全風險
+## 四項安全風險
 
 | 風險 | 保護方式 | 怎麼測 | 結果 |
 | --- | --- | --- | --- |
 | **1. 看到別的 Customer 的 Board** | Board 只認 httpOnly cookie `ry_board_<market_id>` 裡的 token（至少 128 bits 隨機、資料庫只存雜湊），不認網址裡的 id。Board 只列出被這個 Board Claim 的 Ticket；查詢不在這個 Board 上的單一 Ticket 一律回 404（不回 403），不透露它存不存在。沒有或偽造的 cookie 回 401。每個 Market 各自一個 cookie。 | `tests/test_claims_and_board.py`：`test_security_another_boards_cookie_never_sees_these_tickets`、`test_security_a_ticket_not_on_the_board_is_404_whether_or_not_it_exists`、`test_the_board_returns_401_without_a_board_cookie`、`test_a_forged_board_cookie_returns_401`、`test_a_board_cookie_works_only_in_its_own_market` | 全部通過。手動：第二支手機 Claim 另一張 Ticket 後，它的 Board 只有自己那張；查第一支手機的 Ticket 1 回 404 `ticket_not_found`，與查不存在的 99999 回應完全相同。 |
 | **2. Claim 不屬於自己的 Ticket** | Claim code 至少 128 bits 隨機、資料庫只存雜湊、只能用一次：Claim 是一個有條件的 UPDATE（`board_id IS NULL AND state='waiting'`），兩個 Board 同時搶只有一個成功。別的 Board 再 Claim 回 409；同一個 Board 重複 Claim 回 200 且不變。猜 code 有次數限制（見下方「Claim 次數限制」）。 | `tests/test_claims_and_board.py`：`test_a_ticket_claimed_by_another_board_returns_409`、`test_a_stranger_with_their_own_board_cannot_take_a_claimed_ticket`、`test_claiming_a_ticket_already_on_this_board_succeeds_and_changes_nothing`、`test_an_unknown_code_returns_404`、`test_two_boards_racing_for_one_ticket_only_one_wins`；`tests/test_claim_limit.py`：`test_going_past_the_limit_returns_429_in_the_error_shape` 等 7 個 | 全部通過。手動：同一個 code 由另一支手機 Claim → 409 `already_claimed`；原手機重複 Claim → 200 不變；不存在的 code → 404 `unknown_code`；同一位址累計 10 個不存在的 code 後 → 429 `too_many_claims`，連真的 code 也回 429。 |
 | **3. Vendor 移動別的 Vendor 的 Ticket** | Vendor 路由都需要 httpOnly session cookie（token 只存 HMAC 雜湊，24 小時到期），沒有就 401。移動 Ticket 時先確認 Ticket 屬於這個 Vendor（否則 403 `not_your_ticket`），再用一個同時檢查 id、Vendor 與目前狀態的有條件 UPDATE；被拒絕的移動不改任何資料。清單只列出自己的 Ticket。 | `tests/test_ticket_moves.py`：`test_vendor_b_moving_vendor_as_ticket_gets_403_and_it_stays_unchanged`（ready、collected、cancelled 三種）、`test_vendor_b_reading_vendor_as_ticket_gets_403`、`test_ticket_routes_need_a_vendor_session`；`tests/test_vendor_auth.py`：`test_vendor_routes_return_401_without_a_session`、`test_vendor_routes_return_401_with_a_made_up_session` | 全部通過。手動：Vendor `chicken` 取消 `oyster` 的 Ticket → 403 `not_your_ticket`；讀取它 → 403；`chicken` 的清單 → `[]`。 |
+| **4. 猜 Vendor 的密碼** | 同一個帳號從同一個用戶端位址在 10 分鐘的固定時段內登入失敗 5 次後，該時段剩下的時間裡，這個帳號從這個位址的所有登入都回 429 `too_many_sign_ins`，連正確的密碼也一樣，所以猜的人無法得知是否猜中。先檢查次數再驗證密碼，被擋下的嘗試不跑 PBKDF2。已登入的 Vendor 的 session 不受影響。錯的帳號與錯的密碼仍回同樣的 401（見下方「登入次數限制」）。 | `tests/test_sign_in_limit.py`：`test_the_sixth_wrong_password_gets_429_in_the_error_shape`、`test_while_over_the_limit_the_right_password_also_gets_429`、`test_the_right_password_still_signs_in_up_to_the_limit`、`test_successful_sign_ins_do_not_count`、`test_sign_in_is_allowed_again_in_the_next_window`、`test_another_login_from_the_same_address_is_unaffected`、`test_the_same_login_from_another_address_is_unaffected`、`test_a_signed_in_vendor_keeps_their_session`、`test_a_made_up_cloudflare_header_does_not_escape_the_limit_locally`、`test_behind_cloudflare_the_limit_is_per_cf_connecting_ip` 等 13 個 | 全部通過。手動（2026-12-14，本機 `uv run seed` + `uv run serve`，curl）：`oyster` 連續 5 個錯的密碼 → 401 `invalid_credentials`；第 6 次錯的密碼 → 429 `too_many_sign_ins`；接著用正確的密碼 → 429；正確的密碼加上偽造的 `CF-Connecting-IP: 198.51.100.20` → 仍是 429；同一個位址登入 `chicken` → 200。請求紀錄只有 `POST /api/vendor/sign-in 401`、`429` 與 `200 vendor:2`，沒有密碼。 |
 
 其他相關保護與測試：錯的帳號與錯的密碼回同樣的 401，不透露帳號是否存在（`test_wrong_login_and_wrong_password_get_the_same_401`）；未預期的錯誤回 500 且不含 stack trace 或 SQL（`test_unexpected_failure_returns_500_without_internal_details`）；請求紀錄只記 method、route 樣板、status 與 Vendor / Board id，不記 token、cookie、Claim code（`tests/test_logging.py`、`test_the_claim_log_names_the_board_but_never_the_code_or_token`）；所有 SQL 都用 `?` 參數綁定（ADR 0001）；密碼用 PBKDF2-SHA256（100,000 次、每組密碼各自的 salt）。
 
@@ -148,6 +149,18 @@ SQL injection 有測試（`tests/test_sql_injection.py`）：登入帳號填 `' 
 - 次數存在 `failed_attempts` 資料表，所以在 D1 上也能用，不需要其他服務。
 
 （10 次 / 10 分鐘是自訂的門檻，沒有實際流量資料支持：假設。）
+
+### 登入次數限制
+
+為了防止有人猜 Vendor 的密碼：同一個帳號從同一個用戶端位址在 10 分鐘的固定時段內登入失敗（401 `invalid_credentials`）5 次後，該時段剩下的時間裡，這個帳號從這個位址的所有登入都回 429（`too_many_sign_ins`），Vendor 登入畫面會顯示「嘗試太多次了，請 10 分鐘後再試，或聯絡主辦單位。」。
+
+- **只計算失敗的登入**：成功的登入不算，也不會把次數歸零，所以 Vendor 在油膩的手機上打錯幾次密碼不會被擋。
+- **超過之後連正確的密碼也回 429**，直到這個 10 分鐘時段結束，否則猜的人就能從回應得知猜中了。檢查在驗證密碼之前，被擋下的嘗試不跑 PBKDF2。已經登入的 Vendor 繼續用原本的 session。
+- **以「位址 + 帳號」為單位**：帳號照登入時查詢的樣子使用。只用帳號的話，任何人都能在市集進行中把某個 Vendor 鎖在外面；只用位址的話，市集 Wi-Fi 上一支手機打錯就會擋住那裡所有的 Vendor。代價是：從很多個位址分散猜同一個帳號時，每個位址各自只被限制 5 次，整體只是被放慢，沒有被擋住。
+- **位址**與 Claim 次數限制相同：只有在 Cloudflare 後面才採用 `CF-Connecting-IP`，本機偽造這個 header 繞不過限制。資料庫只存「位址 + 帳號」的雜湊。
+- 與 Claim 次數限制共用同一套失敗次數機制與 `failed_attempts` 資料表；檢查與計數同樣不是原子操作，大量同時送出時可能略超過 5 次。
+
+（5 次 / 10 分鐘是自訂的門檻，沒有實際流量資料支持：假設。）
 
 ## 哪些是真的、哪些是 seed 或模擬、哪些刻意不做
 
@@ -259,6 +272,7 @@ src/readyyet/
   auth.py        Vendor 登入、session cookie、CurrentVendor、token 雜湊
   claims.py      Claim 與它建立的 Board：Board token 與 cookie、CurrentBoard
   claim_limit.py Claim 次數限制（見上方「Claim 次數限制」）
+  sign_in_limit.py 登入次數限制（見上方「登入次數限制」）
   worker_app.py  Cloudflare Python Worker 版的 app：從 env 取得 D1 binding 與設定
   routers/       每個功能一個 APIRouter，前綴 /api
   db/
