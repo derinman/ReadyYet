@@ -13,7 +13,7 @@ from dataclasses import dataclass
 
 from readyyet.db import Database, Store
 from readyyet.db.sql_file import SqlFileDatabase
-from readyyet.passwords import hash_password
+from readyyet.passwords import ITERATIONS, hash_password
 
 DEMO_MARKET = {
     "name": "寧夏夜市（示範）",
@@ -69,6 +69,11 @@ class SeedResult:
     vendors: list[SeededVendor]
 
 
+async def _hash(password: str, iterations: int | None) -> str:
+    """Hash a seeded password; `iterations` lowers the cost in tests only."""
+    return await hash_password(password, iterations=iterations or ITERATIONS)
+
+
 async def seed_demo(
     db: Database,
     *,
@@ -86,7 +91,6 @@ async def seed_demo(
     await store.reset_schema()
     market_id = await store.add_market(**DEMO_MARKET)
     configured = {DEMO_PASSWORD_VARIABLE: password, REVIEWER_PASSWORD_VARIABLE: reviewer_password}
-    kwargs = {"iterations": iterations} if iterations else {}
     vendors = []
     for vendor in [*DEMO_VENDORS, REVIEWER_VENDOR]:
         configured_password = configured[vendor.password_variable]
@@ -95,7 +99,7 @@ async def seed_demo(
             market_id=market_id,
             display_name=vendor.display_name,
             login=vendor.login,
-            password_hash=await hash_password(vendor_password, **kwargs),
+            password_hash=await _hash(vendor_password, iterations),
             pin_x=vendor.pin_x,
             pin_y=vendor.pin_y,
         )
@@ -138,12 +142,11 @@ async def reviewer_vendor_sql(password: str, *, iterations: int | None = None) -
     database, in the demo Market, or resets its password if it is there. Nothing
     is dropped and no other row is touched; the password is written only as its hash."""
     recorder = SqlFileDatabase()
-    kwargs = {"iterations": iterations} if iterations else {}
     await Store(recorder).add_vendor_or_reset_password(
         market_name=DEMO_MARKET["name"],
         display_name=REVIEWER_VENDOR.display_name,
         login=REVIEWER_VENDOR.login,
-        password_hash=await hash_password(password, **kwargs),
+        password_hash=await _hash(password, iterations),
         pin_x=REVIEWER_VENDOR.pin_x,
         pin_y=REVIEWER_VENDOR.pin_y,
     )

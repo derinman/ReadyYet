@@ -16,7 +16,7 @@ import sqlite3
 import pytest
 
 from readyyet import cli
-from test_reviewer_vendor import claim, phones, sign_in  # noqa: F401  (phones is a fixture)
+from conftest import claim, sign_in
 
 REVIEWER_LOGIN = "reviewer"
 REVIEWER_NAME = "評審試用攤"

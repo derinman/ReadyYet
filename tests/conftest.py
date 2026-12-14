@@ -5,7 +5,7 @@ applied, and an HTTP client pointed at an app that uses it. Tests talk to the
 app only over HTTP and assert only on what a client can see.
 """
 
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -108,3 +108,39 @@ async def new_client(app: FastAPI) -> AsyncIterator:
     yield make
     for c in clients:
         await c.aclose()
+
+
+@pytest.fixture
+async def phones(settings) -> AsyncIterator[Callable[[], httpx.AsyncClient]]:
+    """Make HTTP clients (one per phone, each with its own cookies) on an app
+    that opens the seeded database at its first use."""
+    state: dict = {}
+    clients: list[httpx.AsyncClient] = []
+
+    async def app(scope, receive, send):
+        if "app" not in state:
+            state["db"] = await SqliteDatabase.open(settings.db_path)
+            state["app"] = create_app(settings, db=state["db"])
+        await state["app"](scope, receive, send)
+
+    def make() -> httpx.AsyncClient:
+        c = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://testserver")
+        clients.append(c)
+        return c
+
+    yield make
+    for c in clients:
+        await c.aclose()
+    if "db" in state:
+        await state["db"].close()
+
+
+async def sign_in(phone, login, password) -> httpx.Response:
+    """Sign a Vendor in on this phone."""
+    return await phone.post("/api/vendor/sign-in", json={"login": login, "password": password})
+
+
+async def claim(customer, ticket) -> None:
+    """Claim the issued Ticket on the Customer's phone, as scanning its QR code does."""
+    code = ticket["claim_url"].removeprefix("/claim/")
+    assert (await customer.post("/api/claims", json={"code": code})).status_code == 200
