@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900" role="img" aria-labelledby="title desc">
   <title id="title">四項安全風險與保護方式</title>
-  <desc id="desc">偷看別人的「我的號碼牌」：只認手機裡的隨機憑證，別人的號碼牌一律查無此號。認領不屬於自己的號碼牌：QR code 隨機且只能用一次，亂猜會被限制次數。攤商動到別攤的號碼牌：必須登入，且只能動自己的號碼牌。猜攤商的密碼：同一網路錯 5 次就暫時鎖住，連正確密碼也擋下。</desc>
+  <desc id="desc">偷看別人的「我的號碼牌」：只認手機裡的隨機憑證，別人的號碼牌一律查無此號。認領不屬於自己的號碼牌：QR code 隨機且只能用一次，亂猜有次數限制。攤商動到別攤的號碼牌：必須登入，且只能動自己的號碼牌。猜攤商的密碼：同一網路錯 5 次就暫時鎖住，連正確密碼也擋下。</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
       <path d="M0 0 L10 5 L0 10 z" fill="#fbbf24"/>
@@ -40,7 +40,7 @@
     <path class="flow" d="M712 75 H798"/>
     <rect class="guard-box" x="810" width="730" height="150" rx="22"/>
     <text class="guard" x="845" y="62">QR code 隨機、只能認領一次</text>
-    <text class="guard" x="845" y="118">亂猜代碼會被限制次數</text>
+    <text class="guard" x="845" y="118">亂猜代碼有次數限制</text>
   </g>
   <g transform="translate(0 525)">
     <rect class="risk-box" x="60" width="640" height="150" rx="22"/>
@@ -49,7 +49,7 @@
     <path class="flow" d="M712 75 H798"/>
     <rect class="guard-box" x="810" width="730" height="150" rx="22"/>
     <text class="guard" x="845" y="62">必須登入，且只能動自己的號碼牌</text>
-    <text class="guard" x="845" y="118">被拒絕的操作不改任何資料</text>
+    <text class="guard" x="845" y="118">擋下的操作不改任何資料</text>
   </g>
   <g transform="translate(0 695)">
     <rect class="risk-box" x="60" width="640" height="150" rx="22"/>

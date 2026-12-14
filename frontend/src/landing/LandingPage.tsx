@@ -203,7 +203,7 @@ export default function LandingPage() {
               ))}
             </ol>
             <p className="mt-3 text-sm text-neutral-400">
-              同一個網路連續輸錯 5 次密碼，會被暫時鎖住一陣子；如果同事剛好打錯，稍等一下再試就好。
+              同一個網路連續輸錯 5 次密碼，就要等一陣子才能再登入；如果同事剛好打錯，稍等一下再試就好。
             </p>
           </GuidePart>
 

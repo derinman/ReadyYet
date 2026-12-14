@@ -43,12 +43,12 @@ class Still:
 
 STILLS: tuple[Still, ...] = (
     Still("01-vendor-sign-in.png", "攤商登入畫面，已填好評審試用攤的帳號"),
-    Still("02-vendor-qr-code.png", "按「+」後的一次性 QR code"),
-    Still("03-board-waiting.png", "顧客 Claim 後的 Board：製作中"),
-    Still("04-vendor-ready-refused.png", "未認領就按可取餐：攤商看到的拒絕訊息"),
-    Still("05-vendor-ready-after-claim.png", "顧客掃描後再按一次：完成"),
-    Still("06-board-ready.png", "Board：可取餐"),
-    Still("07-board-collected.png", "Board：已取餐"),
+    Still("02-vendor-qr-code.png", "攤商按「+」後的一次性 QR code"),
+    Still("03-board-waiting.png", "顧客認領後的「我的號碼牌」：製作中"),
+    Still("04-vendor-ready-refused.png", "還沒認領就按可取餐：攤商看到的拒絕訊息"),
+    Still("05-vendor-ready-after-claim.png", "顧客認領後，攤商再按一次：完成"),
+    Still("06-board-ready.png", "「我的號碼牌」：可取餐"),
+    Still("07-board-collected.png", "「我的號碼牌」：已取餐"),
 )
 
 
