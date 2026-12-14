@@ -152,12 +152,12 @@ class Store:
             (target, now, ticket_id, vendor_id, current, int(needs_claim)),
         )
 
-    async def claim_failures(self, *, key: str, window_start: str) -> int:
-        """Unknown Claim codes counted for this key in this window."""
-        row = await self.db.fetch_one(sql.SELECT_CLAIM_FAILURES, (key, window_start))
+    async def failed_attempts(self, *, key: str, window_start: str) -> int:
+        """Failed attempts counted for this key in this window."""
+        row = await self.db.fetch_one(sql.SELECT_FAILED_ATTEMPTS, (key, window_start))
         return 0 if row is None else row["count"]
 
-    async def record_claim_failure(self, *, key: str, window_start: str) -> None:
-        """Count one unknown Claim code, and drop counts of earlier windows."""
-        await self.db.execute(sql.RECORD_CLAIM_FAILURE, (key, window_start))
-        await self.db.execute(sql.DELETE_OLD_CLAIM_ATTEMPTS, (window_start,))
+    async def record_failed_attempt(self, *, key: str, window_start: str) -> None:
+        """Count one failed attempt, and drop counts of earlier windows."""
+        await self.db.execute(sql.RECORD_FAILED_ATTEMPT, (key, window_start))
+        await self.db.execute(sql.DELETE_OLD_FAILED_ATTEMPTS, (window_start,))
