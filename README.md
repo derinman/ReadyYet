@@ -44,16 +44,16 @@ Seeded ./readyyet.db: Market 1, 5 Vendors
 | `READYYET_DB_PATH` | `./readyyet.db` | SQLite 檔案位置 |
 | `READYYET_SECRET_KEY` | 每次啟動隨機產生 | Vendor session token、Board token、Claim code 雜湊用的金鑰（部署時必填；未設定時，重新啟動後 Vendor 要重新登入） |
 | `READYYET_SECURE_COOKIES` | `0` | 設為 `1` 時 cookie（Vendor session cookie `ry_vendor_session`、Board cookie `ry_board_<market_id>`）加上 Secure。部署在 HTTPS 時設為 `1`；不看請求是 http 或 https |
-| `READYYET_BEHIND_CLOUDFLARE` | `0` | 設為 `1` 表示所有請求都經過 Cloudflare：Claim 次數限制改用 Cloudflare 的 `CF-Connecting-IP` header 當用戶端位址。Worker 一律開啟；本機請保持 `0`，否則任何人都能自己送這個 header 繞過限制 |
+| `READYYET_BEHIND_CLOUDFLARE` | `0` | 設為 `1` 表示所有請求都經過 Cloudflare：Claim 次數限制與登入次數限制改用 Cloudflare 的 `CF-Connecting-IP` header 當用戶端位址。Worker 一律開啟；本機請保持 `0`，否則任何人都能自己送這個 header 繞過限制 |
 | `READYYET_DEMO_PASSWORD` | 無 | seed 時所有 Vendor 共用的示範密碼 |
 | `READYYET_HOST` / `READYYET_PORT` | `127.0.0.1` / `8000` | 啟動位址 |
 | `READYYET_SKIP_BUILD` | 無 | 設為 `1` 時 `uv run serve` 不重新建置前端 |
 
 ### 測試結果
 
-`uv run pytest`（2026-12-13 在本機執行）：**98 passed**，約 15 秒。
+`uv run pytest`（2026-12-14 在本機執行）：**113 passed**，約 20 秒。
 
-`npm test`（在 `frontend/`，2026-12-14 在本機執行）：**30 passed**，不到 1 秒（Vitest + jsdom）。
+`npm test`（在 `frontend/`，2026-12-14 在本機執行）：**31 passed**，不到 1 秒（Vitest + jsdom）。
 
 測試有兩個接縫。後端是 HTTP API：pytest 對 FastAPI app 送真正的 HTTP 請求，每個測試用一個新的、已 seed 的 SQLite，只檢查用戶端看得到的東西（狀態碼、回應內容、cookie），不查資料表、不呼叫內部函式。測試檔在 `tests/`，涵蓋：完整流程、號碼分配（從 1 開始、999 之後回到 1、跳過還在用的號碼、05:00 換日、00:30 仍算前一個 Market day、同時發號不重複、999 個號碼都在用時回 409）、所有不允許的狀態轉換回 409 且 Ticket 不變、四項安全風險（見下方）、Claim 次數限制、登入次數限制、錯誤格式與 422、log 不含祕密、Swagger 與 OpenAPI。
 
@@ -84,7 +84,7 @@ Vendor 的 session 與 Customer 的 Board 都放在 httpOnly cookie 裡，Swagge
 
 ## 驗收流程
 
-以下「實際結果」是 2026-12-13 在本機 `uv run seed` + `uv run serve` 後，用 curl 送出請求所看到的回應（token 與 Claim code 以 `<...>` 代替）。前端畫面沒有自動化測試，對應的畫面文字取自前端原始碼，畫面本身請依步驟人工確認。
+以下「實際結果」是 2026-12-13 在本機 `uv run seed` + `uv run serve` 後，用 curl 送出請求所看到的回應（token 與 Claim code 以 `<...>` 代替）。對應的畫面文字取自前端原始碼。
 
 ### 正常流程：發號 → Claim → 可取餐 → 已取餐
 
@@ -122,6 +122,35 @@ Customer 沒掃 QR code 時，系統無法通知他，所以 Vendor 必須喊號
 | 不存在的 Claim code | 404 `unknown_code`（前端：「無法辨識這個 QR code。請向攤商確認。」） |
 | 沒有 Board cookie 就看 Board | 401 `no_board` |
 | Claim body 少了 `code` | 422 `{"code":"validation_error","message":"code: Field required","field":"code"}` |
+
+## 資料模型
+
+6 個資料表，定義在 `src/readyyet/db/sql.py`（SQLite 與 D1 共用同一份 SQL）。時間都是 UTC ISO-8601 字串；token、Claim code 與限制次數的 key 都只存 HMAC 雜湊。
+
+| 資料表 | 是什麼 | 主要欄位 |
+| --- | --- | --- |
+| `markets` | Market | `id`、`name`、`map_picture`（Map 圖）、`time_zone`（預設 `Asia/Taipei`）、`rollover_time`（每天換日的時間，預設 `05:00`，用來算 Market day） |
+| `vendors` | Vendor | `id`、`market_id`、`display_name`（攤名）、`login`（UNIQUE）、`password_hash`（PBKDF2-SHA256）、`pin_x` / `pin_y`（Map 上 pin 的位置，0 到 1 的比例） |
+| `boards` | Customer 的 Board | `id`、`market_id`、`token_hash`（UNIQUE，對應 cookie `ry_board_<market_id>`）、`created_at` |
+| `tickets` | Ticket | `id`、`vendor_id`、`market_day`、`number`、`state`、`claim_code_hash`（UNIQUE）、`board_id`（未 Claim 時為 NULL）、`created_at`、`updated_at` |
+| `vendor_sessions` | Vendor 的登入 session | `token_hash`（主鍵，對應 cookie `ry_vendor_session`）、`vendor_id`、`expires_at` |
+| `failed_attempts` | Claim 次數限制與登入次數限制的失敗次數 | `key`（`claim-ip:<位址>` 或 `sign-in:<位址>:<帳號>` 的雜湊）、`window_start`（10 分鐘時段的開始）、`count`；主鍵是 (`key`, `window_start`) |
+
+**關聯**（都是 `REFERENCES` 外鍵）：
+
+- Market 1–N Vendor（`vendors.market_id`），Vendor 1–N Ticket（`tickets.vendor_id`）。Ticket 沒有自己的 `market_id`，它的 Market 就是它的 Vendor 的 Market。
+- Board N–1 Market（`boards.market_id`）：一個 Customer 在每個 Market 各有一個 Board。
+- Ticket N–0..1 Board（`tickets.board_id`）：Claim 之前沒有 Board，Claim 之後屬於剛好一個 Board。
+- Vendor 1–N session（`vendor_sessions.vendor_id`）：同一個 Vendor 可以在多支手機上同時登入。
+- `failed_attempts` 不連到其他資料表。
+
+**由資料庫強制的規則**：
+
+- 部分唯一索引 `tickets_live_number`：(`vendor_id`, `market_day`, `number`) 在 `state IN ('waiting', 'ready')` 的 Ticket 之間唯一，也就是同一個 Vendor 在同一個 Market day 不會有兩張號碼相同、還在 Waiting 或 Ready 的 Ticket。這是同時發號時的最後防線：發號撞到這個索引就換下一個號碼重試。
+- CHECK：`tickets.state` 只能是 `waiting`、`ready`、`collected`、`cancelled`；`tickets.number` 在 1 到 999 之間；`vendors.pin_x` 與 `pin_y` 在 0 到 1 之間。
+- UNIQUE：`tickets.claim_code_hash`（每個 Claim code 只對應一張 Ticket）、`boards.token_hash`（每個 Board token 只對應一個 Board）、`vendors.login`。
+
+哪些狀態轉換允許、Ticket 只能在 Claim 之後變成 Ready、只有自己的 Vendor 能移動它，這些規則在 API 裡用有條件的 UPDATE 強制（見「四項安全風險」），不是資料表的 constraint。
 
 ## 四項安全風險
 
@@ -166,7 +195,7 @@ SQL injection 有測試（`tests/test_sql_injection.py`）：登入帳號填 `' 
 
 **真的（實際執行的程式）**
 
-- 完整的 HTTP API 與它的規則：Vendor 登入 / 登出與 session、發號（每個 Vendor 每個 Market day 從 1 開始、999 之後回到 1、跳過還在用的號碼、同時發號不重複、部分唯一索引作為最後防線）、狀態轉換、Claim、Board、Map 資料、Claim 次數限制、統一錯誤格式、請求紀錄。
+- 完整的 HTTP API 與它的規則：Vendor 登入 / 登出與 session、發號（每個 Vendor 每個 Market day 從 1 開始、999 之後回到 1、跳過還在用的號碼、同時發號不重複、部分唯一索引作為最後防線）、狀態轉換、Claim、Board、Map 資料、Claim 次數限制、登入次數限制、統一錯誤格式、請求紀錄。
 - SQLite 資料庫（純參數化 SQL，無 ORM；同一份 SQL 供 D1 使用）。
 - 兩個前端頁面（React + TypeScript + Vite + Tailwind CSS）：Vendor 畫面（登入、畫面底部的「+」發號與 QR code、每 5 秒自動更新的清單與可取餐 / 已取餐 / 取消、操作成功提示、連線中斷提示）與 Board（Claim 頁、每 5 秒更新、可取餐排最上面、已結束的收起來、震動與提示音、Map、離線提示）。
 
@@ -174,7 +203,7 @@ SQL injection 有測試（`tests/test_sql_injection.py`）：登入帳號填 `' 
 
 - Market、Organizer 的設定、Vendor 與帳號、Map 圖與 pin 位置：全部由 `uv run seed` 建立，Market「寧夏夜市（示範）」與 5 個攤位是虛構的示範資料，Map 是一張示範用的 SVG（`/map-demo.svg`），不是真實夜市的配置。
 - 測試中的時間由可手動設定的時鐘控制（例如模擬 00:30、05:00 換日）。
-- 本機沒有 Cloudflare，Claim 次數限制用連線來源位址代替 `CF-Connecting-IP`。
+- 本機沒有 Cloudflare，Claim 次數限制與登入次數限制用連線來源位址代替 `CF-Connecting-IP`。
 - 前端的自動化測試只 stub 網路（見「測試結果」），沒有在真的瀏覽器裡跑，也沒有在實體手機上確認過（含 Map、震動與提示音）。
 
 **刻意不做（spec 的 Out of Scope）**
@@ -188,12 +217,22 @@ SQL injection 有測試（`tests/test_sql_injection.py`）：登入帳號填 `' 
 - 3D 地圖或 GPS：Map 是一張 2D 圖加 pin。
 - 一個 Organizer 多個 Market、數據分析、繁體中文以外的介面語言、離線優先。
 
+## 下一步
+
+這個 MVP 還沒處理、接下來要做的限制：
+
+- **推播通知**：Board 現在每 5 秒向伺服器查詢，手機鎖屏或切到別的 App 時 Customer 不會被通知；之後評估 web push（iPhone 需先加到主畫面）或 LINE 訊息。
+- **Ticket 自動過期**：沒被 Claim、或可取餐後一直沒取的 Ticket 現在會一直留著，也一直佔著號碼；之後在一段時間或換日後自動結束它們。
+- **Organizer 畫面**：建立 Market、新增 Vendor、上傳 Map、解除被鎖住的 Vendor，現在都只能靠 seed。
+- **實體手機確認**：前端只在 jsdom 裡自動化測試過，還沒在真的手機上確認 Claim、Map、震動與提示音。
+- **跨位址的次數限制**：登入次數限制以「位址 + 帳號」為單位，從很多個位址分散猜同一個帳號時只會被放慢；之後加上以帳號為單位、跨所有位址的限制（同時要避免讓別人能把 Vendor 鎖在外面）。
+
 ## Cloudflare 部署（D1）
 
 同一個 FastAPI app 也能跑在 Cloudflare Python Workers + D1（免費方案）。只有 `/api/*`、`/docs`、`/openapi.json` 會進到 Python；前端（`frontend/dist`）由 Workers Static Assets 直接提供，其他路徑（例如 `/claim/<code>`、`/board`）回 `index.html`。
 
 - `src/worker.py`：Worker 進入點（`wrangler.jsonc` 的 `main`）。
-- `src/readyyet/worker_app.py`：第一個請求時從 `env` 取得 D1 binding（`env.DB`）、Worker secret `READYYET_SECRET_KEY` 與 `READYYET_SECURE_COOKIES`（與本機 app 的環境變數同名），並開啟 `behind_cloudflare`（Claim 次數限制採用 `CF-Connecting-IP`）。
+- `src/readyyet/worker_app.py`：第一個請求時從 `env` 取得 D1 binding（`env.DB`）、Worker secret `READYYET_SECRET_KEY` 與 `READYYET_SECURE_COOKIES`（與本機 app 的環境變數同名），並開啟 `behind_cloudflare`（Claim 次數限制與登入次數限制採用 `CF-Connecting-IP`）。
 - `src/readyyet/db/d1.py`：D1 adapter，實作與 SQLite 相同的 `Database` 介面，執行 `db/sql.py` 的同一份參數化 SQL（ADR 0001）；D1 的「UNIQUE constraint failed」錯誤轉成 `UniqueViolation`。
 - 密碼：Workers 的 Pyodide 沒有 `hashlib.pbkdf2_hmac`，所以 `passwords.py` 在那裡改用 WebCrypto（`crypto.subtle`），同樣是 PBKDF2-SHA256、100,000 次，算出的位元組相同，兩邊的雜湊可以互通。
 - Seed：D1 在 Worker 外沒有 driver，所以 `uv run seed-d1` 把同一份 seed 寫成 SQL 檔（預設 `seed-d1.sql`，已 gitignore），再用 `wrangler d1 execute --file` 執行。檔案會先刪除並重建所有資料表。
