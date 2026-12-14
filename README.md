@@ -300,6 +300,8 @@ uvx --from workers-py pywrangler d1 execute readyyet --remote --command "ALTER T
 
 部署後對 <https://readyyet.yiminman.com> 跑了一次冒煙測試（2026-12-14），結果全部符合預期：首頁與 `/docs` 回 200；錯誤密碼 401 `invalid_credentials`；正確密碼 200，cookie 帶 `Secure`；發出第 1 號 Ticket；未 Claim 就標可取餐 409 `move_not_allowed`；Claim 成功；另一個 Board 再 Claim 同一張 409 `already_claimed`；標可取餐後 Board 顯示「阿婆蚵仔煎 1 號 ready」與 1 個 Map 圖釘；標已取餐 200；沒有 Board cookie 讀 Board 401 `no_board`。
 
+加上登入次數限制後重新部署（2026-12-14，Worker 版本 `cdedb1be`）：先用上面那行 `ALTER TABLE` 把遠端 D1 的 `claim_attempts` 改名為 `failed_attempts`（沒有重新 seed，Market、Vendor 與 Ticket 資料不變），再部署。冒煙測試：`/api/vendor/sign-in` 在 OpenAPI 列出 429；對 `oyster` 連續 5 次錯誤密碼都回 401 `invalid_credentials`，第 6 次回 429 `too_many_sign_ins`；同一個位址用 `chicken` 登入錯誤密碼仍回一般的 401（不受影響）；作者在 Vendor 畫面上確認被鎖住時無法登入，10 分鐘時段結束後同一帳號可正常登入。
+
 `wrangler.jsonc` 的 `vars` 已設定 `READYYET_SECURE_COOKIES=1`，部署後 cookie 都帶 Secure（自訂網域與 `*.workers.dev` 都是 HTTPS）。
 
 免費方案的限制：每個請求 10 ms CPU（D1 與網路等待不算；密碼雜湊走 WebCrypto 原生實作），每天 100,000 個請求。Board 每 5 秒更新一次，一個開著的 Board 每小時約 720 個請求，所以每天約可撐 140 個 Board 小時（假設：只算 Board 的更新請求，不含 Vendor 畫面每 5 秒的更新與其他操作；未實測），示範用足夠。實際部署後的 CPU 用量尚未量測。
