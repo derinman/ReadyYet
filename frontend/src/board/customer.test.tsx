@@ -14,6 +14,18 @@ describe("claim page", () => {
     expect(findLatinLetters()).toEqual([]);
   });
 
+  test("the heading shows the logo in front of 好了沒, marked decorative", () => {
+    renderApp("/claim/abc123", {
+      "POST /api/claims": { status: 200, body: { market_id: 1, ticket_id: 1 } },
+    });
+    const heading = screen.getByRole("heading", { level: 1, name: "好了沒" });
+    const logo = heading.querySelector("img");
+    expect(logo?.getAttribute("src")).toBe("/logo.svg");
+    expect(logo?.getAttribute("alt")).toBe("");
+    expect(heading.firstElementChild).toBe(logo);
+    expect(findLatinLetters()).toEqual([]);
+  });
+
   const error = (status: number, code: string, message: string): StubResponse => ({
     status,
     body: { code, message, field: null },
@@ -60,6 +72,13 @@ describe("Board", () => {
     expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("攤位地圖");
     expect(screen.getByText("點選號碼牌可在地圖上標出攤位。")).toBeTruthy();
     expect(findLatinLetters()).toEqual([]);
+  });
+
+  test("the Board heading 我的號碼牌 stays text only, with no logo", async () => {
+    renderApp("/board/1", { "GET /api/markets/1/board": board([waitingTicket]) });
+    const heading = await screen.findByRole("heading", { level: 1, name: "我的號碼牌" });
+    expect(heading.querySelector("img")).toBeNull();
+    expect(document.body.querySelector('img[src="/logo.svg"]')).toBeNull();
   });
 
   test("the Map's alt and aria-label say 市集地圖", async () => {

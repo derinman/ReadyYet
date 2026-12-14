@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiError } from "../api";
 import { boardApi, boardPath } from "./api";
+import Logo from "../Logo";
 
 type State = { kind: "claiming" } | { kind: "failed"; message: string; retry: boolean };
 
@@ -44,7 +45,10 @@ export default function ClaimPage({ code }: { code: string }) {
 
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-neutral-950 p-6 text-center text-neutral-100">
-      <h1 className="text-2xl font-bold">好了沒</h1>
+      <h1 className="flex items-center gap-2 text-2xl font-bold">
+        <Logo />
+        好了沒
+      </h1>
       {state.kind === "claiming" && <p className="text-neutral-300">正在認領號碼牌…</p>}
       {state.kind === "failed" && (
         <>

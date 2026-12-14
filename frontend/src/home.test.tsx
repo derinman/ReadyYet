@@ -36,3 +36,20 @@ test("the home page keeps the developer link API 文件：/docs", () => {
     "/docs",
   );
 });
+
+test("the browser tab shows the 好了沒 logo as its favicon", () => {
+  renderApp("/");
+  const icon = document.head.querySelector<HTMLLinkElement>('link[rel="icon"]');
+  expect(icon?.getAttribute("href")).toBe("/logo.svg");
+  expect(icon?.getAttribute("type")).toBe("image/svg+xml");
+});
+
+test("the home heading shows the logo in front of 好了沒, marked decorative", () => {
+  renderApp("/");
+  const heading = screen.getByRole("heading", { level: 1, name: "好了沒" });
+  const logo = heading.querySelector("img");
+  expect(logo?.getAttribute("src")).toBe("/logo.svg");
+  expect(logo?.getAttribute("alt")).toBe("");
+  expect(heading.firstElementChild).toBe(logo);
+  expect(findLatinLetters()).toEqual([]);
+});

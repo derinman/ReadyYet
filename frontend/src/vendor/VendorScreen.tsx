@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ApiError } from "../api";
 import { vendorApi, type Vendor } from "./api";
+import Logo from "../Logo";
 import SignInForm from "./SignInForm";
 import TicketPanel from "./TicketPanel";
 
@@ -43,6 +44,10 @@ export default function VendorScreen() {
 
   return (
     <main className="min-h-dvh bg-neutral-950 px-4 py-6 text-neutral-100">
+      <p className="mx-auto mb-4 flex max-w-sm items-center gap-2 text-sm font-semibold text-neutral-300">
+        <Logo className="size-5" />
+        好了沒
+      </p>
       {state.kind === "checking" && <p className="text-center text-neutral-400">載入中…</p>}
       {state.kind === "offline" && (
         <div className="mx-auto flex max-w-sm flex-col gap-4 text-center">

@@ -108,3 +108,22 @@ test("a refused move is explained in Chinese with 號碼牌, 顧客 and 製作�
   ).toBeTruthy();
   expect(findLatinLetters()).toEqual([]);
 });
+
+test.each([
+  ["signed out", { "GET /api/vendor/me": notSignedIn }],
+  [
+    "signed in",
+    {
+      "GET /api/vendor/me": vendor,
+      "GET /api/vendor/tickets": { status: 200, body: [waitingTicket] },
+    },
+  ],
+])("the Vendor screen (%s) shows the small logo with the 好了沒 wordmark at the top", async (_, routes) => {
+  renderApp("/vendor", routes);
+  const wordmark = await screen.findByText("好了沒");
+  const logo = wordmark.querySelector("img");
+  expect(logo?.getAttribute("src")).toBe("/logo.svg");
+  expect(logo?.getAttribute("alt")).toBe("");
+  expect(document.querySelector("main")?.firstElementChild).toBe(wordmark);
+  expect(findLatinLetters()).toEqual([]);
+});
