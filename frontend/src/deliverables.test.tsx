@@ -49,7 +49,7 @@ test("links in the proposal's Markdown render as links", () => {
   for (const link of links) expect(link.getAttribute("href")).toMatch(/^https?:\/\//);
 });
 
-test("C AI 使用與資安紀錄 shows the risk table: 風險, 防護措施, 驗證方式, 實際結果, three rows", () => {
+test("C AI 使用與資安紀錄 shows the security table: 風險, 防護措施, 驗證方式, 實際結果, the four risks", () => {
   renderApp("/");
   const record = deliverable("C AI 使用與資安紀錄");
   const table = within(record).getByRole("table");
@@ -57,8 +57,41 @@ test("C AI 使用與資安紀錄 shows the risk table: 風險, 防護措施, 驗
     .getAllByRole("columnheader")
     .map((th) => th.textContent?.trim());
   expect(columns).toEqual(["風險", "防護措施", "驗證方式", "實際結果"]);
-  const rows = within(table).getAllByRole("row").slice(1);
-  expect(rows).toHaveLength(3);
+  const risks = within(table)
+    .getAllByRole("row")
+    .slice(1)
+    .map((row) => within(row).getAllByRole("cell")[0].textContent ?? "");
+  expect(risks).toHaveLength(4);
+  for (const [risk, words] of [
+    [risks[0], /Board/],
+    [risks[1], /Claim/],
+    [risks[2], /Vendor.*Ticket/],
+    [risks[3], /密碼/],
+  ] as const) {
+    expect(risk).toMatch(words);
+  }
+});
+
+test("C AI 使用與資安紀錄 says how XSS is handled and that the server enforces every rule", () => {
+  renderApp("/");
+  const record = deliverable("C AI 使用與資安紀錄");
+  expect(record.textContent).toMatch(/XSS/);
+  expect(record.textContent).toMatch(/403/);
+  expect(record.textContent).toMatch(/409/);
+});
+
+test("C AI 使用與資安紀錄 has 我的貢獻與 AI 的角色, which states no hours", () => {
+  renderApp("/");
+  const record = deliverable("C AI 使用與資安紀錄");
+  expect(headingsIn(record)).toContain("我的貢獻與 AI 的角色");
+  expect(record.textContent).not.toMatch(/\d+\s*(小時|個鐘頭|hours?)/);
+});
+
+test("C AI 使用與資安紀錄 has three prompts and no 〔…〕 placeholder left", () => {
+  renderApp("/");
+  const record = deliverable("C AI 使用與資安紀錄");
+  expect(headingsIn(record).filter((h) => /^提示詞[一二三]/.test(h))).toHaveLength(3);
+  expect(record.textContent).not.toMatch(/〔/);
 });
 
 test("C AI 使用與資安紀錄 has the prompts, the three AI questions and says agents did much of the work", () => {
