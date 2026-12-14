@@ -169,7 +169,8 @@ async def test_the_password_is_never_printed_or_logged(
     assert code == 0
     assert FIRST_PASSWORD not in out
     assert FIRST_PASSWORD not in err
-    assert "READYYET_REVIEWER_PASSWORD" in err
+    assert "password: (READYYET_REVIEWER_PASSWORD)" in err
+    assert "))" not in err
     assert server_lines  # the requests were logged
     assert not [line for line in server_lines if FIRST_PASSWORD in line]
 

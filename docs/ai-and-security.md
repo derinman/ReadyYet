@@ -13,7 +13,15 @@
 | **3. Vendor 移動別的 Vendor 的 Ticket** | Vendor 的路由都要 httpOnly session cookie，沒有就 401。移動前先確認 Ticket 屬於這個 Vendor，否則 403 `not_your_ticket`；再用一個同時檢查 id、Vendor 和目前狀態的有條件 UPDATE，不允許的移動不會改到任何資料。 | `tests/test_ticket_moves.py`：Vendor B 把 Vendor A 的 Ticket 改成 ready、collected、cancelled 都回 403 且 Ticket 不變、讀取也回 403；`tests/test_vendor_auth.py`：沒有或捏造的 session 回 401 | 全部通過。手動：Vendor `chicken` 取消 `oyster` 的 Ticket → 403 `not_your_ticket`；讀取 → 403；`chicken` 的清單是空的。 |
 | **4. 猜 Vendor 的密碼** | 同一個帳號從同一個位址，10 分鐘內登入失敗 5 次後，剩下的時間一律回 429 `too_many_sign_ins`，連正確的密碼也一樣，猜的人無從得知有沒有猜中。帳號錯和密碼錯回同樣的 401。密碼用 PBKDF2-SHA256（100,000 次、各自的 salt）。 | `tests/test_sign_in_limit.py` 13 個測試：第 6 次回 429、鎖住時正確密碼也回 429、下一個時段恢復、別的帳號和別的位址不受影響、已登入的 Vendor 不受影響、偽造 `CF-Connecting-IP` 躲不過 | 全部通過。手動（本機）：`oyster` 連錯 5 次 → 401；第 6 次 → 429；接著用正確密碼 → 429；加上偽造的 `CF-Connecting-IP` → 仍是 429；同一個位址登入 `chicken` → 200。上線後我自己在正式網站上連錯 5 次，果然登不進去，等過了 10 分鐘才又登入成功。 |
 
-2026-12-14 重跑上面這幾個測試檔：77 個測試全部通過。SQL injection 另外有測試（`tests/test_sql_injection.py`）：登入帳號填 `' OR 1=1 --` 回一般的 401，Claim code 填 `x' OR '1'='1` 回 404，資料完全沒變；所有 SQL 一律用 `?` 參數綁定（ADR 0001）。
+其他相關的保護和測試：
+
+- 帳號錯和密碼錯回同樣的 401，不透露帳號存不存在（`test_wrong_login_and_wrong_password_get_the_same_401`）。
+- 發生未預期的錯誤時回 500，回應裡沒有 stack trace，也沒有 SQL（`test_unexpected_failure_returns_500_without_internal_details`）。
+- 請求紀錄只記 method、路由樣板、狀態碼和 Vendor／Board 的 id，不記 token、cookie 或 Claim code（`tests/test_logging.py`、`test_the_claim_log_names_the_board_but_never_the_code_or_token`）。
+
+**沒有加 CSP 等安全標頭**：React 會跳脫所有輸出，網站也不顯示任何使用者提供的 HTML；Ticket 只帶號碼和狀態，沒有可以注入的文字。
+
+2026-12-14 重跑資安表裡的這幾個測試檔：77 個測試全部通過。SQL injection 另外有測試（`tests/test_sql_injection.py`）：登入帳號填 `' OR 1=1 --` 回一般的 401，Claim code 填 `x' OR '1'='1` 回 404，資料完全沒變；所有 SQL 一律用 `?` 參數綁定（ADR 0001）。
 
 **XSS**：網站上唯一以 HTML 顯示的，是這個 repo 自己的 Markdown 文件（產品提案和這份紀錄），內容在 build 時就打包進前端，執行時不接受任何外部輸入。攤名、號碼、狀態這些資料一律交給 React 顯示，React 會自動跳脫，所以就算攤名裡寫了 `<script>`，畫面上也只是一串文字。
 

@@ -107,7 +107,7 @@ def seed_reviewer() -> None:
     Only the SQL goes to stdout, so it can be piped into D1:
 
         READYYET_REVIEWER_PASSWORD=... uv run seed-reviewer > reviewer.sql
-        npx wrangler d1 execute readyyet --remote --file reviewer.sql
+        uvx --from workers-py pywrangler d1 execute readyyet --remote --file reviewer.sql
 
     (or `--local` for the local D1). Messages go to stderr; neither stream shows
     the password, only its hash in the SQL.
@@ -125,7 +125,8 @@ def seed_reviewer() -> None:
         raise SystemExit(1)
     sys.stdout.write(asyncio.run(reviewer_vendor_sql(password)))
     print(
-        f"SQL for {REVIEWER_VENDOR.display_name} (login: {REVIEWER_VENDOR.login}, "
-        f"password: ({REVIEWER_PASSWORD_VARIABLE})): adds it, or resets its password",
+        f"SQL for {REVIEWER_VENDOR.display_name}: adds it, or resets its password\n"
+        f"  {REVIEWER_VENDOR.display_name:<8}  login: {REVIEWER_VENDOR.login:<10}  "
+        f"password: ({REVIEWER_PASSWORD_VARIABLE})",
         file=sys.stderr,
     )
