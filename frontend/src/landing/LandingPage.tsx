@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import Wordmark from "../Wordmark";
+import aiAndSecurity from "../../../docs/ai-and-security.md?raw";
 import proposal from "../../../docs/proposal.md?raw";
 import AssumptionBadge from "./AssumptionBadge";
 import MarkdownDocument from "./MarkdownDocument";
@@ -157,6 +158,7 @@ export default function LandingPage() {
           </ul>
 
           <GuideHeading letter="C">AI 使用與資安紀錄</GuideHeading>
+          <MarkdownDocument source={aiAndSecurity} />
 
           <GuideHeading letter="D">成果展示</GuideHeading>
           <p>
