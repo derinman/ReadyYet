@@ -18,14 +18,14 @@
 
 **一句話：** 攤商照樣發號碼牌，只是改成手機上的 QR code；顧客掃一下，就能在「我的號碼牌」看到每一攤的進度，好了手機會震動，地圖帶他走回攤位。不用下載 App，不碰點餐和付款。
 
-| 現有做法 | 顧客要做什麼 | 跨攤位 | 攤商的負擔 |
-|---|---|---|---|
-| 紙卡、塑膠號碼牌 | 守在攤位前，或來回問 | 不行 | 喊號、收牌、清洗 |
-| 取餐呼叫器 | 拿著呼叫器等震動 | 不行 | 16 台一組 [156](https://www.newegg.com/p/0ZK-0G4B-00F53)～[195](https://www.newegg.com/p/3C6-05G2-01CY8) 美元 |
-| 店家排隊叫號（inline、Eats365、IQUEUE） | 加 LINE、掃號碼單，或下載 App | 不行 | 導入店家系統，未公開價格（[食力報導](https://www.foodnext.net/news/newsnow/paper/5357924694)、[叫號說明](https://www.eats365pos.com/tw/expansion-module/queue-display)、[愛排隊](https://apps.apple.com/us/app/iqueue-%E6%84%9B%E6%8E%92%E9%9A%8A/id1457670610)） |
-| 美食街點餐（快一點【假設】、Dines、me&u、Kobas） | 掃碼點餐付款，好了收到通知 | 可以 | 全場一起接點餐和金流（[快一點](https://www.foodnext.net/news/industry/paper/5852714845)、[英國一](https://dines.co.uk/food-halls/mobile-ordering)、[澳洲](https://meandu.com/blog/how-multi-vendor-ordering-works-for-guests-and-operators)、[英國二](https://www.kobas.co.uk/?p=15970)） |
+| 現有做法 | 顧客要做什麼 | 跨攤位 | 攤商的負擔 | 好了沒怎麼解決 |
+|---|---|---|---|---|
+| 紙卡、塑膠號碼牌 | 守在攤位前，或來回問 | ❌ 不行 | ⚠️ 喊號、收牌、清洗 | ✅ 顧客掃一下就能走開，好了手機會震動；攤商不用喊號、洗號碼牌 |
+| 取餐呼叫器 | 拿著呼叫器等震動 | ❌ 不行 | ⚠️ 16 台一組，Newegg 售價 [156 美元](https://www.newegg.com/p/0ZK-0G4B-00F53)～[195 美元](https://www.newegg.com/p/3C6-05G2-01CY8) | ✅ 用顧客自己的手機，不用買設備，各攤都在同一頁 |
+| 店家排隊叫號（inline、Eats365、IQUEUE） | 加 LINE、掃號碼單，或下載 App | ❌ 不行 | ⚠️ 導入店家系統，未公開價格（inline 的[食力報導](https://www.foodnext.net/news/newsnow/paper/5357924694)、Eats365 的[叫號功能說明](https://www.eats365pos.com/tw/expansion-module/queue-display)、IQUEUE 的[下載頁](https://apps.apple.com/us/app/iqueue-%E6%84%9B%E6%8E%92%E9%9A%8A/id1457670610)） | ✅ 不用加 LINE，也不用下載 App，各攤都在同一頁 |
+| 美食街點餐（快一點【假設】、Dines、me&u、Kobas） | 掃碼點餐付款，好了收到通知 | 可以 | ⚠️ 全場一起接點餐和金流（快一點的[食力報導](https://www.foodnext.net/news/industry/paper/5852714845)、Dines 的[英國美食街點餐](https://dines.co.uk/food-halls/mobile-ordering)、me&u 的[澳洲多攤點餐說明](https://meandu.com/blog/how-multi-vendor-ordering-works-for-guests-and-operators)、Kobas 的[英國美食街案例](https://www.kobas.co.uk/?p=15970)） | ✅ 只做叫號，不碰點餐和金流，兩天就拆的市集也裝得起來 |
 
-能跨攤位的都綁著點餐和金流，適合固定櫃位的美食街，不適合兩天就拆的市集；音樂祭的報導也看不到主辦單位自己的叫號系統（[台中爵士音樂節 2026](https://travel.yam.com/article/141292) 只提到餐車）。好了沒只做叫號，輕到臨時攤位也裝得起來。
+能跨攤位的都綁著點餐和金流，適合固定櫃位的美食街，不適合兩天就拆的市集；音樂祭的報導也看不到主辦單位自己的叫號系統（[台中爵士音樂節 2026](https://travel.yam.com/article/141292) 只提到餐車）。
 
 **為什麼願意換：** **攤商**不用一直回答「好了沒」、喊到沒聲音、洗號碼牌；**顧客**不用守在攤位前，一頁看完所有號碼牌；**主辦單位**的走道不擠，付一筆錢全場都能用，不必每攤買呼叫器。
 
@@ -73,5 +73,5 @@
 ## 參考資料
 
 - Q1：觀光署夜市人次 2026 年 1～2 月（[報導](https://www.nownews.com/news/6814954)）；大港開唱 30 萬人（[中央社](https://www.cna.com.tw/news/amov/202502150037.aspx)）、100 多個美食攤位（[報導](https://www.nownews.com/news/6394858)）。
-- Q2：取餐呼叫器（Newegg [一](https://www.newegg.com/p/0ZK-0G4B-00F53)、[二](https://www.newegg.com/p/3C6-05G2-01CY8)）；inline 超過 8,000 家餐廳（[食力](https://www.foodnext.net/news/newsnow/paper/5357924694)）；Eats365（[說明](https://www.eats365pos.com/tw/expansion-module/queue-display)）；IQUEUE 愛排隊（[下載頁](https://apps.apple.com/us/app/iqueue-%E6%84%9B%E6%8E%92%E9%9A%8A/id1457670610)）；快一點 2022 年美食街點餐（[食力](https://www.foodnext.net/news/industry/paper/5852714845)），2026 年仍賣單店方案（[方案頁](https://www.quickclick.cc/ddiop/)），美食街是否還在用查不到；Dines（[英國一](https://dines.co.uk/food-halls/mobile-ordering)）、me&u（[澳洲](https://meandu.com/blog/how-multi-vendor-ordering-works-for-guests-and-operators)）、Kobas（[英國二](https://www.kobas.co.uk/?p=15970)）；台中爵士音樂節 2026（[蕃薯藤旅遊](https://travel.yam.com/article/141292)）。
+- Q2：取餐呼叫器 Newegg 售價（[156 美元](https://www.newegg.com/p/0ZK-0G4B-00F53)、[195 美元](https://www.newegg.com/p/3C6-05G2-01CY8)）；inline 超過 8,000 家餐廳（[食力報導](https://www.foodnext.net/news/newsnow/paper/5357924694)）；Eats365（[叫號功能說明](https://www.eats365pos.com/tw/expansion-module/queue-display)）；IQUEUE 愛排隊（[下載頁](https://apps.apple.com/us/app/iqueue-%E6%84%9B%E6%8E%92%E9%9A%8A/id1457670610)）；快一點 2022 年美食街點餐（[食力報導](https://www.foodnext.net/news/industry/paper/5852714845)），2026 年仍賣單店方案（[方案頁](https://www.quickclick.cc/ddiop/)），美食街是否還在用查不到；Dines（[英國美食街點餐](https://dines.co.uk/food-halls/mobile-ordering)）、me&u（[澳洲多攤點餐說明](https://meandu.com/blog/how-multi-vendor-ordering-works-for-guests-and-operators)）、Kobas（[英國美食街案例](https://www.kobas.co.uk/?p=15970)）；台中爵士音樂節 2026（[蕃薯藤旅遊報導](https://travel.yam.com/article/141292)）。
 - Q3：LINE Notify 2025 年 3 月 31 日停止服務（[停止公告](https://notify-bot.line.me/doc/en/)、[開發者公告](https://developers.line.biz/en/news/tags/end-of-life)）；官方帳號 2026 年 11 月起的價格（[方案公告](https://tw.linebiz.com/column/LINEOA-2026-Price-Plan/)）；主動推播按人數計費（[開發者文件](https://developers.line.biz/en/docs/messaging-api/pricing/)）。
