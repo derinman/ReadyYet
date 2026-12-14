@@ -1,11 +1,13 @@
-import { screen } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { expect, test } from "vitest";
-import { findLatinLetters } from "./test/latinLetters";
+import { findLatinLettersInLabels } from "./test/latinLetters";
 import { renderApp } from "./test/renderApp";
 
-test("the home page has no English except the API docs link", () => {
+// The landing page's language rule (RY_23): body text may use Latin letters,
+// but every heading, button and link label is Chinese.
+test("the landing page's headings, buttons and link labels have no English", () => {
   renderApp("/");
-  expect(findLatinLetters()).toEqual([]);
+  expect(findLatinLettersInLabels()).toEqual([]);
 });
 
 test("the home page is branded 好了沒 in its heading and tab title", () => {
@@ -15,26 +17,6 @@ test("the home page is branded 好了沒 in its heading and tab title", () => {
     "好了沒",
   );
   expect(document.title).toBe("好了沒");
-});
-
-test("the home page links to the Vendor screen as 攤商畫面", () => {
-  renderApp("/");
-  expect(screen.getByRole("link", { name: "攤商畫面" })).toHaveProperty(
-    "pathname",
-    "/vendor",
-  );
-});
-
-test("the home page keeps the developer link API 文件：/docs", () => {
-  renderApp("/");
-  expect(screen.getByText(/API 文件：/)).toHaveProperty(
-    "textContent",
-    "API 文件：/docs",
-  );
-  expect(screen.getByRole("link", { name: "/docs" })).toHaveProperty(
-    "pathname",
-    "/docs",
-  );
 });
 
 test("the browser tab shows the 好了沒 logo as its favicon", () => {
@@ -51,5 +33,159 @@ test("the home heading shows the logo in front of 好了沒, marked decorative",
   expect(logo?.getAttribute("src")).toBe("/logo.svg");
   expect(logo?.getAttribute("alt")).toBe("");
   expect(heading.firstElementChild).toBe(logo);
-  expect(findLatinLetters()).toEqual([]);
+});
+
+// Each element comes after the one before it in the page.
+function expectInOrder(elements: HTMLElement[]) {
+  for (let i = 1; i < elements.length; i++) {
+    const before = elements[i - 1];
+    const after = elements[i];
+    expect(
+      before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING,
+      `${before.textContent} should come before ${after.textContent}`,
+    ).toBeTruthy();
+  }
+}
+
+test("the landing page runs jump bar, hero, video, 怎麼運作, 給誰用, then 評審導覽", () => {
+  renderApp("/");
+  const heading = (name: string) => screen.getByRole("heading", { name });
+  expectInOrder([
+    screen.getByRole("link", { name: "評審請由此 ↓" }),
+    screen.getByRole("heading", { level: 1, name: "好了沒" }),
+    screen.getByRole("link", { name: "試用攤商畫面" }),
+    screen.getByRole("link", { name: "怎麼運作" }),
+    screen.getByRole("region", { name: "成果展示影片" }),
+    heading("怎麼運作"),
+    heading("給誰用"),
+    heading("評審導覽"),
+    heading("親自試用"),
+    heading("A 產品提案"),
+    heading("B 程式碼與文件"),
+    heading("C AI 使用與資安紀錄"),
+    heading("D 成果展示"),
+  ]);
+});
+
+// The section an in-page link like "#reviewer-guide" scrolls to.
+function linkTarget(link: HTMLElement): HTMLElement {
+  const hash = link.getAttribute("href") ?? "";
+  expect(hash).toMatch(/^#./);
+  const target = document.getElementById(hash.slice(1));
+  expect(target, `nothing on the page has the id in ${hash}`).toBeTruthy();
+  return target!;
+}
+
+test("the 評審請由此 jump bar scrolls to the 評審導覽 section", () => {
+  renderApp("/");
+  const target = linkTarget(screen.getByRole("link", { name: "評審請由此 ↓" }));
+  expect(
+    within(target).getByRole("heading", { level: 2, name: "評審導覽" }),
+  ).toBeTruthy();
+});
+
+test("the hero's 試用攤商畫面 opens the Vendor screen and 怎麼運作 scrolls to its section", () => {
+  renderApp("/");
+  expect(screen.getByRole("link", { name: "試用攤商畫面" })).toHaveProperty(
+    "pathname",
+    "/vendor",
+  );
+  const how = linkTarget(screen.getByRole("link", { name: "怎麼運作" }));
+  expect(within(how).getByRole("heading", { name: "怎麼運作" })).toBeTruthy();
+});
+
+test("D 成果展示 points back up to the video slot", () => {
+  renderApp("/");
+  expect(linkTarget(screen.getByRole("link", { name: "回到影片 ↑" }))).toBe(
+    screen.getByRole("region", { name: "成果展示影片" }),
+  );
+});
+
+test("B 程式碼與文件 links 原始碼 to GitHub, 工作看板 to Trello and API 文件 to /docs", () => {
+  renderApp("/");
+  const href = (name: string) =>
+    screen.getByRole("link", { name }).getAttribute("href");
+  expect(href("原始碼")).toBe("https://github.com/derinman/ReadyYet");
+  expect(href("工作看板")).toBe("https://trello.com/b/e0hdmEW3");
+  expect(href("API 文件")).toBe("/docs");
+});
+
+test("the 工作看板 link explains why the Trello board is in English", () => {
+  renderApp("/");
+  const links = within(screen.getByRole("region", { name: "B 程式碼與文件" }));
+  const item = links
+    .getAllByRole("listitem")
+    .find((li) => within(li).queryByRole("link", { name: "工作看板" }))!;
+  expect(within(item).getByText(/英文.*原始紀錄/)).toBeTruthy();
+});
+
+test("the video slot plays the site's own demo video in a plain <video> with controls", () => {
+  const { fetch } = renderApp("/");
+  const slot = screen.getByRole("region", { name: "成果展示影片" });
+  const videos = slot.querySelectorAll("video");
+  expect(videos).toHaveLength(1);
+  const video = videos[0];
+  expect(video.hasAttribute("controls")).toBe(true);
+  expect(video.getAttribute("src")).toBe("/video/readyyet-demo.mp4");
+  // Served by the site itself: no third-party player is embedded.
+  expect(slot.querySelector("iframe")).toBeNull();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+test("when the demo video can't load, the slot shows a Chinese placeholder instead of a dead player", () => {
+  renderApp("/");
+  const slot = screen.getByRole("region", { name: "成果展示影片" });
+  fireEvent.error(slot.querySelector("video")!);
+  expect(slot.querySelector("video")).toBeNull();
+  expect(within(slot).getByText(/影片.*準備中/)).toBeTruthy();
+  expect(slot.id).toBe("video");
+  expect(findLatinLettersInLabels()).toEqual([]);
+});
+
+test("怎麼運作 shows a screenshot of the real app for each of its three steps", () => {
+  renderApp("/");
+  const steps = within(screen.getByRole("region", { name: "怎麼運作" }));
+  const shots = steps
+    .getAllByRole("listitem")
+    .map((step) => within(step).getByRole("img"));
+  expect(shots.map((img) => img.getAttribute("src"))).toEqual([
+    "/screens/02-vendor-qr-code.webp",
+    "/screens/03-board-waiting.webp",
+    "/screens/06-board-ready.webp",
+  ]);
+  for (const img of shots) expect(img.getAttribute("alt")).toMatch(/[\u4e00-\u9fff]/);
+  expect(steps.queryByText("截圖準備中")).toBeNull();
+});
+
+test("親自試用 lists four try-it steps and warns about the 5-wrong-passwords lockout", () => {
+  renderApp("/");
+  const tryIt = within(screen.getByRole("region", { name: "親自試用" }));
+  expect(tryIt.getAllByRole("listitem")).toHaveLength(4);
+  expect(tryIt.getByText(/評審試用攤/)).toBeTruthy();
+  expect(tryIt.getByText(/連續輸錯 5 次密碼/)).toBeTruthy();
+});
+
+test("給誰用 covers 主辦單位, 攤商 and 顧客, with pricing marked 假設", () => {
+  renderApp("/");
+  const section = within(screen.getByRole("region", { name: "給誰用" }));
+  for (const who of ["主辦單位", "攤商", "顧客"]) {
+    expect(section.getByRole("heading", { name: who })).toBeTruthy();
+  }
+  const pricing = section.getByText(/由主辦單位按場次付費/);
+  expect(within(pricing).getByText("假設")).toBeTruthy();
+});
+
+test("怎麼運作 shows the core flow diagram, described in Chinese", () => {
+  renderApp("/");
+  const how = screen.getByRole("region", { name: "怎麼運作" });
+  const diagram = within(how).getByRole("img", { name: /攤商.*認領.*我的號碼牌.*可取餐/ });
+  expect(diagram.getAttribute("src")).toBe("/diagrams/core-flow.svg");
+});
+
+test("C AI 使用與資安紀錄 opens with the security diagram, described in Chinese", () => {
+  renderApp("/");
+  const record = within(screen.getByRole("region", { name: "C AI 使用與資安紀錄" }));
+  const [first] = record.getAllByRole("img");
+  expect(first).toHaveProperty("alt", expect.stringMatching(/資安.*我的號碼牌.*認領.*攤商.*密碼/));
+  expect(first.getAttribute("src")).toBe("/diagrams/security.svg");
 });

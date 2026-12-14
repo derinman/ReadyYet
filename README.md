@@ -2,9 +2,11 @@
 
 在夜市、音樂祭美食區或市集，Customer 點餐後拿到一張油膩的號碼牌，只能走回攤位問「好了沒」。ReadyYet 把號碼牌換成 Ticket：Vendor 在手機按「+」產生一次性的 QR code，Customer 用手機相機掃描（Claim），不用裝 App、不用註冊。之後 Customer 的 Board 會在同一頁顯示他在這個 Market 裡所有 Vendor 的 Ticket（攤名、號碼、狀態）與一張 Map；Vendor 標記「可取餐」後，Board 在幾秒內顯示，並震動、發出聲音。ReadyYet 不碰餐點與付款，Vendor 照常收現金、LINE Pay。
 
-**線上展示**：<https://readyyet.yiminman.com>（Vendor 畫面在 [/vendor](https://readyyet.yiminman.com/vendor)，API 文件在 [/docs](https://readyyet.yiminman.com/docs)）。示範 Vendor 帳號與密碼請向作者索取。
+**線上展示**：<https://readyyet.yiminman.com>。網站首頁 `/` 就是評審的入口：上半部是給主辦單位和攤商看的產品介紹，往下是「評審導覽」，依繳交項目 A 到 D 排好（A 產品提案、B 程式碼與文件、C AI 使用與資安紀錄、D 成果展示影片）；頁面最上方的「評審請由此 ↓」會直接跳到評審導覽。攤商畫面在 [/vendor](https://readyyet.yiminman.com/vendor)，API 文件在 [/docs](https://readyyet.yiminman.com/docs)。
 
-本 MVP 的評分重點是後端：一組 HTTP API（在 Swagger 上操作完整的 Ticket 流程並強制所有規則），上面有兩個 React 小頁面（Vendor 畫面與 Board）供展示。用語見 [GLOSSARY.md](GLOSSARY.md)；資料存取的決策見 [docs/adr/](docs/adr/)。
+評審有一個自己的試用攤位「評審試用攤」（login `reviewer`），密碼附在繳交信裡；5 個示範攤商的密碼請向作者索取。
+
+本 MVP 的評分重點是後端：一組 HTTP API（在 Swagger 上操作完整的 Ticket 流程並強制所有規則）。前端是同一個 React App 裡的幾個頁面：首頁（產品介紹與評審導覽）、攤商畫面、顧客認領號碼牌的頁面，以及顧客的「我的號碼牌」。用語見 [GLOSSARY.md](GLOSSARY.md)；資料存取的決策見 [docs/adr/](docs/adr/)。
 
 ## 需求
 
@@ -20,21 +22,26 @@
 | 啟動（先建置前端，再於同一個網址提供 API 與前端） | `uv run serve` |
 | 執行後端測試 | `uv run pytest` |
 | 執行前端測試（先在 `frontend/` 執行 `npm install`） | `cd frontend && npm test` |
+| 從真的 App 截出影片用的畫面（見「影片用的截圖」） | `uv run --group stills stills` |
+| 用截圖、圖表和字幕檔建置示範影片（見「示範影片」） | `uv run --group stills video` |
 
 第一次請先 `uv run seed` 再 `uv run serve`（沒有資料庫時 `serve` 會提示先 seed）。啟動後：
 
 - 前端：<http://127.0.0.1:8000/>（Vendor 畫面 `/vendor`；Claim 頁 `/claim/<code>`；Board `/board/<market_id>`）
 - Swagger：<http://127.0.0.1:8000/docs>
 
-`uv run seed` 會建立一個示範 Market（「寧夏夜市（示範）」，id 1，Asia/Taipei、每天 05:00 換日、一張 Map 圖）與 5 個 Vendor（含登入帳號與 Map 上的位置）。示範密碼不會存在 repo 裡：若有設定環境變數 `READYYET_DEMO_PASSWORD`，所有 Vendor 都用這組密碼；否則每次 seed 隨機產生並印在終端機上，例如：
+`uv run seed` 會建立一個示範 Market（「寧夏夜市（示範）」，id 1，Asia/Taipei、每天 05:00 換日、一張 Map 圖）、5 個示範 Vendor，以及給評審試用的第 6 個 Vendor「評審試用攤」（login `reviewer`），每個 Vendor 都有自己的登入帳號和 Map 上的位置。評審用自己的攤位試用，不會動到示範攤位的資料；評審看完後，也可以單獨重設或停用這個帳號。
+
+密碼都不會存在 repo 裡。有設定環境變數 `READYYET_DEMO_PASSWORD` 時，5 個示範 Vendor 都用這組密碼；「評審試用攤」則另外看 `READYYET_REVIEWER_PASSWORD`，不會沿用示範密碼。沒設定的那一組，每次 seed 都會隨機產生並印在終端機上；有設定的只印出變數名稱，不印密碼本身。例如兩個都沒設定時：
 
 ```
-Seeded ./readyyet.db: Market 1, 5 Vendors
+Seeded ./readyyet.db: Market 1, 6 Vendors
   阿婆蚵仔煎     login: oyster      password: <隨機>
   夜市雞排      login: chicken     password: <隨機>
   古早味豆花     login: douhua      password: <隨機>
   炭烤香腸      login: sausage     password: <隨機>
   珍珠奶茶      login: bubbletea   password: <隨機>
+  評審試用攤     login: reviewer    password: <隨機>
 ```
 
 ### 環境變數
@@ -45,19 +52,115 @@ Seeded ./readyyet.db: Market 1, 5 Vendors
 | `READYYET_SECRET_KEY` | 每次啟動隨機產生 | Vendor session token、Board token、Claim code 雜湊用的金鑰（部署時必填；未設定時，重新啟動後 Vendor 要重新登入） |
 | `READYYET_SECURE_COOKIES` | `0` | 設為 `1` 時 cookie（Vendor session cookie `ry_vendor_session`、Board cookie `ry_board_<market_id>`）加上 Secure。部署在 HTTPS 時設為 `1`；不看請求是 http 或 https |
 | `READYYET_BEHIND_CLOUDFLARE` | `0` | 設為 `1` 表示所有請求都經過 Cloudflare：Claim 次數限制與登入次數限制改用 Cloudflare 的 `CF-Connecting-IP` header 當用戶端位址。Worker 一律開啟；本機請保持 `0`，否則任何人都能自己送這個 header 繞過限制 |
-| `READYYET_DEMO_PASSWORD` | 無 | seed 時所有 Vendor 共用的示範密碼 |
+| `READYYET_DEMO_PASSWORD` | 無 | seed 時 5 個示範 Vendor 共用的示範密碼 |
+| `READYYET_REVIEWER_PASSWORD` | 無 | seed 時「評審試用攤」（login `reviewer`）的密碼，跟示範密碼分開；未設定時隨機產生並印出 |
 | `READYYET_HOST` / `READYYET_PORT` | `127.0.0.1` / `8000` | 啟動位址 |
 | `READYYET_SKIP_BUILD` | 無 | 設為 `1` 時 `uv run serve` 不重新建置前端 |
 
 ### 測試結果
 
-`uv run pytest`（2026-12-14 在本機執行）：**113 passed**，約 20 秒。
+`uv run pytest`（2026-12-14 在本機執行）：**157 passed**，約 19 秒。
 
-`npm test`（在 `frontend/`，2026-12-14 在本機執行）：**32 passed**，不到 1 秒（Vitest + jsdom）。
+`npm test`（在 `frontend/`，2026-12-14 在本機執行）：**50 passed**，不到 1 秒（Vitest + happy-dom）。
 
-測試有兩個接縫。後端是 HTTP API：pytest 對 FastAPI app 送真正的 HTTP 請求，每個測試用一個新的、已 seed 的 SQLite，只檢查用戶端看得到的東西（狀態碼、回應內容、cookie），不查資料表、不呼叫內部函式。測試檔在 `tests/`，涵蓋：完整流程、號碼分配（從 1 開始、999 之後回到 1、跳過還在用的號碼、05:00 換日、00:30 仍算前一個 Market day、同時發號不重複、999 個號碼都在用時回 409）、所有不允許的狀態轉換回 409 且 Ticket 不變、四項安全風險（見下方）、Claim 次數限制、登入次數限制、錯誤格式與 422、log 不含祕密、Swagger 與 OpenAPI。
+測試有兩個接縫。後端是 HTTP API：pytest 對 FastAPI app 送真正的 HTTP 請求，每個測試用一個新的、已 seed 的 SQLite，只檢查用戶端看得到的東西（狀態碼、回應內容、cookie），不查資料表、不呼叫內部函式。測試檔在 `tests/`，涵蓋：完整流程、號碼分配（從 1 開始、999 之後回到 1、跳過還在用的號碼、05:00 換日、00:30 仍算前一個 Market day、同時發號不重複、999 個號碼都在用時回 409）、所有不允許的狀態轉換回 409 且 Ticket 不變、四項安全風險（見下方）、Claim 次數限制、登入次數限制、錯誤格式與 422、log 不含祕密、Swagger 與 OpenAPI，以及「評審試用攤」（本機 seed 與 D1 seed 各跑一次：用設定的或印出的密碼登入、發號並走完流程、Map 上有它的 pin、動別人的 Ticket 回 403、密碼不出現在 log），以及影片截圖的固定檔名與缺圖檢查（`tests/test_stills.py`，不開瀏覽器），還有示範影片的時間計算（含字幕檔的 `# 秒數: N`）、幕的順序、字型選擇、材料與成品檢查（`tests/test_video_build.py`，不需要 ffmpeg）。
 
-前端是整個 App：`frontend/src/test/renderApp.tsx` 在某個網址 render 整個 App（和瀏覽器載入 `index.html` 後一樣），只把 `fetch` 換成預先設定的 API 回應，從畫面上看得到的文字與角色檢查結果，不測個別元件。測試檔在 `frontend/src/` 下的 `*.test.tsx`，涵蓋：首頁、Claim 頁的各種失敗訊息、Board、Vendor 畫面，以及畫面上沒有英文。
+前端是整個 App：`frontend/src/test/renderApp.tsx` 在某個網址 render 整個 App（和瀏覽器載入 `index.html` 後一樣），只把 `fetch` 換成預先設定的 API 回應，從畫面上看得到的文字與角色檢查結果，不測個別元件。測試檔在 `frontend/src/` 下的 `*.test.tsx`，涵蓋：首頁（各區塊的順序、「評審請由此」跳轉、各個連結、影片區塊用一般的 `<video>` 播放網站自己的 `/video/readyyet-demo.mp4`，影片載入失敗時改顯示中文提示、「怎麼運作」三個步驟各有一張截圖、從 `docs/proposal.md` 與 `docs/ai-and-security.md` 顯示的產品提案與 AI 使用與資安紀錄（標題、風險表、【假設】顯示成「假設」標籤），以及標題、按鈕與連結文字不用英文；內文可以出現英文）、Claim 頁的各種失敗訊息、Board、Vendor 畫面，以及這些畫面上沒有英文。
+
+## 影片用的截圖
+
+示範影片裡的 App 畫面，都是用一個指令從真的 App 截下來的，所以畫面永遠跟目前的介面一致，每跑一次也等於把正常流程和錯誤流程在真的瀏覽器裡走過一遍。這個指令不屬於 `pytest` 或 `npm test`，因為它需要瀏覽器和一個執行中的伺服器。
+
+第一次執行前先裝好 Chromium（只要一次）：
+
+```sh
+uv run --group stills playwright install chromium
+```
+
+之後每次截圖：
+
+```sh
+uv run --group stills stills            # 存到 stills/
+uv run --group stills stills <資料夾>    # 存到別的資料夾
+```
+
+需要：uv、Node.js 20 以上與 npm（會先建置前端），以及上面裝好的 Chromium（[Playwright](https://playwright.dev/python/)，放在 `pyproject.toml` 的 `stills` dependency group，平常 `uv run pytest` 不會安裝它）。畫面要顯示中文，系統需要有中文字型（例如 Noto Sans CJK）。
+
+它會自己做完這些事，不碰線上網站：
+
+1. 在暫存資料夾建立一個新的 SQLite，執行 `seed`。示範 Vendor 與「評審試用攤」的密碼都是這次執行隨機產生的，只透過環境變數 `READYYET_DEMO_PASSWORD`、`READYYET_REVIEWER_PASSWORD` 交給 seed 和瀏覽器，不會印出來，也不會寫進任何檔案；這次執行會用自己的值蓋過你環境裡設定的這兩個變數。
+2. 在 `127.0.0.1` 的一個空閒 port 執行 `serve`（先建置前端）。
+3. 用 Chromium 模擬手機畫面（Pixel 7，412×839，2.625 倍，截圖為 1082×2202 像素），以 `reviewer` 登入「評審試用攤」，走完整個流程並存下編號截圖。Vendor 一個分頁、Customer 另一個分頁，各有自己的 cookie，就像兩支手機。
+4. 結束後關掉伺服器、刪掉暫存資料庫，並確認每張截圖都在。
+
+每一步都會先等畫面上出現預期的內容（最多 15 秒，因為 Board 每 5 秒才更新一次）才截圖；等不到就立刻停下，以非 0 結束，並印出是哪一張截圖、等的是什麼，例如 `FAILED: step 03-board-waiting.png: expected 評審試用攤's Ticket 1 as 製作中, but it did not appear.`，後面附上當時畫面的結構。每次執行前會先刪掉資料夾裡舊的 `.png`，所以失敗時不會留下上一次的截圖混在一起。
+
+輸出資料夾 `stills/` 已加進 `.gitignore`。檔名固定，影片建置（RY_28）就靠這些檔名找畫面，改名時兩邊要一起改：
+
+| 檔名 | 畫面 |
+| --- | --- |
+| `01-vendor-sign-in.png` | 攤商登入畫面，已填好帳號 `reviewer`（密碼遮住） |
+| `02-vendor-qr-code.png` | 按「+」後，「評審試用攤」畫面上的 1 號和它的一次性 QR code |
+| `03-board-waiting.png` | 顧客認領 1 號之後的「我的號碼牌」：評審試用攤 1 號「製作中」，下面是攤位地圖 |
+| `04-vendor-ready-refused.png` | 錯誤流程：2 號還沒有人認領，攤商就按了「可取餐」，看到「2 號無法變更：只有已被顧客認領、還在製作中的號碼牌才能標為可取餐。未認領的請喊號。」，2 號標示「未認領（需喊號）」 |
+| `05-vendor-ready-after-claim.png` | 怎麼補救：另一位顧客認領 2 號之後，攤商再按一次「可取餐」，出現「完成：2 號已標為可取餐」 |
+| `06-board-ready.png` | 攤商把 1 號標為可取餐後，第一位顧客的「我的號碼牌」：1 號「可取餐」 |
+| `07-board-collected.png` | 攤商標為已取餐後，「我的號碼牌」上展開「已取餐或已取消（1）」：1 號「已取餐」 |
+
+檔名清單在 `src/readyyet/video/stills.py` 的 `STILLS`，`missing_stills()` 可以列出資料夾裡缺了哪幾張；`tests/test_stills.py` 鎖住這份清單。
+
+## 示範影片
+
+首頁最上方播放的示範影片（繳交項目 D）是用指令建置出來的，不是剪輯軟體剪的。影片沒有聲音，也沒有配樂，字幕直接燒進畫面，所以下載下來、在別的播放器打開也看得到字幕。要修改字幕或換畫面，改完重跑指令就好，不必重新剪片。
+
+重新建置（先截圖，再建影片）：
+
+```sh
+uv run --group stills stills   # 從真的 App 截出 7 張畫面，存到 stills/（見上一節）
+uv run --group stills video    # 用截圖、圖表和字幕檔建置影片
+```
+
+`video` 也可以指定截圖所在的資料夾：`uv run --group stills video <資料夾>`。
+
+需要：
+
+- 上一節的截圖，以及截圖需要的一切（uv、Node.js 與 npm、`playwright install chromium` 裝好的 Chromium）。`video` 本身不需要另外啟動伺服器，`stills` 會自己 seed 一個暫存資料庫、自己啟動 App。
+- [ffmpeg](https://ffmpeg.org/) 與 ffprobe，要有 libx264 與 libass（Ubuntu 的 `apt install ffmpeg` 就有）。
+- 字型 Noto Sans CJK TC 或 Noto Sans TC，兩套都可以（Ubuntu：`apt install fonts-noto-cjk` 會裝 Noto Sans CJK TC；Google Fonts 下載的是 Noto Sans TC）。兩套都有時用 Noto Sans CJK TC。字幕、字卡與圖表裡的中文都用找到的這套字型；兩套都找不到時指令會直接停下。
+
+它會做這些事：
+
+1. 檢查材料：每一幕要用的截圖、`frontend/public/diagrams/` 的兩張圖（首頁也用同樣這兩張），以及每一幕的字幕檔。少了任何一個就停下，並列出缺了什麼。
+2. 計算時間：每一幕在畫面上停留「字幕字數 ÷ 5 秒，再加 1.5 秒」（空白、換行不算字），字幕檔用 `# 秒數: N` 指定了秒數的幕除外；同一幕裡的每句字幕依字數分配時間，這一幕的幾張畫面再依序平分這些字幕。
+3. 用 Chromium 把每個畫面排成 1920×1080：手機截圖是直的，所以放在畫面中間、等比例縮小，不會變形；圖表與字卡也一樣大小。
+4. 用 ffmpeg 把字幕（白字黑邊，用上面找到的字型）燒進畫面，輸出 1080p、H.264、沒有音軌的 mp4。
+5. 檢查成品：超過 25 MiB（Cloudflare Workers 單一靜態檔案的上限）、短於 3 分鐘或長於 5 分鐘、或有音軌，就以非 0 結束並說明原因，也不會複製到前端。
+6. 通過檢查後，存成 `video/build/readyyet-demo.mp4`，並複製一份到 `frontend/public/video/readyyet-demo.mp4`。之後 `npm run build`（`uv run serve` 也會先建置前端）就會把它放進 `frontend/dist/`，首頁在 `/video/readyyet-demo.mp4` 播放。這兩個檔案都在 `.gitignore` 裡，repo 只存做法，不存影片。
+
+2026-12-14 在本機建置的結果：7 幕、43 句字幕，長 234.3 秒（3 分 54.3 秒），2.9 MiB，ffprobe 只看到一個 1920×1080 的 H.264 影像串流，沒有音軌。
+
+**字幕檔**在 `video/narration/`，一幕一個檔案，依序是：
+
+| 檔案 | 內容 | 畫面 |
+| --- | --- | --- |
+| `01-problem.txt` | 問題：市集裡只能一直回攤位問「好了沒」 | 字卡 |
+| `02-flow-diagram.txt` | 流程：發號碼牌、掃描認領、可取餐 | `core-flow.svg` |
+| `03-happy-path.txt` | 正常流程 | 截圖 01、02、03、06、07 |
+| `04-error-path.txt` | 錯誤流程：還沒認領就按可取餐，以及怎麼補救 | 截圖 04、05 |
+| `05-design-choice.txt` | 最有價值的設計：顧客不用 App、不用帳號；每條規則都由伺服器把關 | 截圖 03、字卡 |
+| `06-security-diagram.txt` | 四項安全風險 | `security.svg` |
+| `07-next-steps.txt` | 還沒解決的事與下一步 | 字卡 |
+
+字幕檔的寫法：
+
+- 一行就是一句字幕；空行不算。一句字幕超過 28 個字時，會在接近中間的標點後面自動換成兩行，所以一句最好不要超過兩行的長度（大約 50 個字）。
+- 以 `#` 開頭的行是備註，不會出現在影片裡，也不算時間。
+- 一幕有幾張畫面，字幕就至少要有幾句，畫面依序平分字幕；例如正常流程有 5 張截圖、10 句字幕，每張截圖配 2 句。
+- 改了字幕，那一幕的長度會跟著字數改變。想讓某一幕固定停留幾秒，就在那一幕的字幕檔裡加一行 `# 秒數: 20`（冒號全形、半形都可以，也可以寫小數）。這一行跟其他 `#` 備註一樣不會出現在影片裡，這一幕的字幕就在這段時間裡依字數分配；`秒數` 後面不是數字時，指令會在開始建置前停下並指出是哪個檔案。
+- 幕的順序、每一幕用哪些畫面、字卡上的文字，都在 `src/readyyet/video/build.py` 的 `SCENES` 裡。
+- 現在的字幕是暫定稿，作者會在 RY_29 重寫；改完記得重跑上面兩個指令，確認總長度仍在 3 到 5 分鐘之間。
+
+`tests/test_video_build.py` 測試不需要 ffmpeg 和瀏覽器的部分：每一幕的時間怎麼算（包括 `# 秒數: N`）、用哪一套字型、幕的順序與每一幕用到的畫面、缺材料時的訊息，以及成品的大小、長度、音軌檢查。實際的畫面和編碼不在 `pytest` 裡，每次建置時，指令會用 ffprobe 自己檢查成品。
 
 ## 用 Swagger 走完整個 Ticket 流程
 
@@ -201,7 +304,7 @@ SQL injection 有測試（`tests/test_sql_injection.py`）：登入帳號填 `' 
 
 **seed 或模擬**
 
-- Market、Organizer 的設定、Vendor 與帳號、Map 圖與 pin 位置：全部由 `uv run seed` 建立，Market「寧夏夜市（示範）」與 5 個攤位是虛構的示範資料，Map 是一張示範用的 SVG（`/map-demo.svg`），不是真實夜市的配置。
+- Market、Organizer 的設定、Vendor 與帳號、Map 圖與 pin 位置：全部由 `uv run seed` 建立，Market「寧夏夜市（示範）」、5 個示範攤位與「評審試用攤」都是虛構的示範資料，Map 是一張示範用的 SVG（`/map-demo.svg`），不是真實夜市的配置。
 - 測試中的時間由可手動設定的時鐘控制（例如模擬 00:30、05:00 換日）。
 - 本機沒有 Cloudflare，Claim 次數限制與登入次數限制用連線來源位址代替 `CF-Connecting-IP`。
 - 前端的自動化測試只 stub 網路（見「測試結果」），沒有在真的瀏覽器裡跑，也沒有在實體手機上確認過（含 Map、震動與提示音）。
@@ -224,7 +327,7 @@ SQL injection 有測試（`tests/test_sql_injection.py`）：登入帳號填 `' 
 - **推播通知**：Board 現在每 5 秒向伺服器查詢，手機鎖屏或切到別的 App 時 Customer 不會被通知；之後評估 web push（iPhone 需先加到主畫面）或 LINE 訊息。
 - **Ticket 自動過期**：沒被 Claim、或可取餐後一直沒取的 Ticket 現在會一直留著，也一直佔著號碼；之後在一段時間或換日後自動結束它們。
 - **Organizer 畫面**：建立 Market、新增 Vendor、上傳 Map、解除被鎖住的 Vendor，現在都只能靠 seed。
-- **實體手機確認**：前端只在 jsdom 裡自動化測試過，還沒在真的手機上確認 Claim、Map、震動與提示音。
+- **實體手機確認**：前端只在 happy-dom 裡自動化測試過，還沒在真的手機上確認 Claim、Map、震動與提示音。
 - **跨位址的次數限制**：登入次數限制以「位址 + 帳號」為單位，從很多個位址分散猜同一個帳號時只會被放慢；之後加上以帳號為單位、跨所有位址的限制（同時要避免讓別人能把 Vendor 鎖在外面）。
 
 ## Cloudflare 部署（D1）
@@ -245,7 +348,7 @@ SQL injection 有測試（`tests/test_sql_injection.py`）：登入帳號填 `' 
 ```sh
 (cd frontend && npm ci && npm run build)          # 產生 frontend/dist
 printf 'READYYET_SECRET_KEY=%s\nREADYYET_SECURE_COOKIES=0\n' "$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')" > .dev.vars
-READYYET_DEMO_PASSWORD=<示範密碼> uv run seed-d1   # 不設定時會隨機產生並印出密碼
+READYYET_DEMO_PASSWORD=<示範密碼> READYYET_REVIEWER_PASSWORD=<評審密碼> uv run seed-d1   # 沒設定的會隨機產生並印出
 uvx --from workers-py pywrangler d1 execute readyyet --local --file seed-d1.sql
 uvx --from workers-py pywrangler dev               # http://localhost:8787
 ```
@@ -284,8 +387,9 @@ uvx --from workers-py pywrangler dev               # http://localhost:8787
 npx wrangler login
 npx wrangler d1 create readyyet          # 把印出的 database_id 填進 wrangler.jsonc 的 DB binding
 python3 -c 'import secrets;print(secrets.token_urlsafe(32))' | uvx --from workers-py pywrangler secret put READYYET_SECRET_KEY
-READYYET_DEMO_PASSWORD=<示範密碼> uv run seed-d1
+READYYET_DEMO_PASSWORD=<示範密碼> READYYET_REVIEWER_PASSWORD=<評審密碼> uv run seed-d1
 uvx --from workers-py pywrangler d1 execute readyyet --remote --file seed-d1.sql
+uv run --group stills stills && uv run --group stills video   # 示範影片，見「示範影片」
 (cd frontend && npm ci && npm run build)
 uvx --from workers-py pywrangler deploy
 ```
@@ -333,8 +437,14 @@ src/readyyet/
     store.py     Store：API 需要的資料操作，用 sql.py 的語句組成
   seed.py        示範資料
   passwords.py   PBKDF2-SHA256 密碼雜湊
+  video/stills.py `uv run --group stills stills`：用 Playwright 從真的 App 截出影片用的畫面
+  video/build.py  `uv run --group stills video`：用截圖、圖表和字幕檔建置示範影片（見「示範影片」）
 src/worker.py    Cloudflare Worker 進入點（wrangler.jsonc 的 main）
 frontend/        React + TypeScript + Vite + Tailwind CSS
+  public/diagrams/  共用的 SVG 圖：core-flow.svg（號碼牌流程）、security.svg（四項安全風險），首頁與展示影片都用這兩張
+  public/screens/   「怎麼運作」的三張截圖（從 stills/ 裁切、縮小成 360 像素寬的 WebP）
+  public/video/     建置好的示範影片（gitignored，由 `uv run --group stills video` 放進來）
+video/narration/ 示範影片每一幕的字幕檔
 tests/           pytest：對 app 送 HTTP 請求，每個測試一個新的、已 seed 的 SQLite
 ```
 
