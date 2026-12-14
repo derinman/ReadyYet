@@ -20,6 +20,7 @@
 | 啟動（先建置前端，再於同一個網址提供 API 與前端） | `uv run serve` |
 | 執行後端測試 | `uv run pytest` |
 | 執行前端測試（先在 `frontend/` 執行 `npm install`） | `cd frontend && npm test` |
+| 從真的 App 截出影片用的畫面（見「影片用的截圖」） | `uv run --group stills stills` |
 
 第一次請先 `uv run seed` 再 `uv run serve`（沒有資料庫時 `serve` 會提示先 seed）。啟動後：
 
@@ -55,13 +56,55 @@ Seeded ./readyyet.db: Market 1, 6 Vendors
 
 ### 測試結果
 
-`uv run pytest`（2026-12-14 在本機執行）：**123 passed**，約 17 秒。
+`uv run pytest`（2026-12-14 在本機執行）：**127 passed**，約 17 秒。
 
 `npm test`（在 `frontend/`，2026-12-14 在本機執行）：**48 passed**，不到 1 秒（Vitest + happy-dom）。
 
-測試有兩個接縫。後端是 HTTP API：pytest 對 FastAPI app 送真正的 HTTP 請求，每個測試用一個新的、已 seed 的 SQLite，只檢查用戶端看得到的東西（狀態碼、回應內容、cookie），不查資料表、不呼叫內部函式。測試檔在 `tests/`，涵蓋：完整流程、號碼分配（從 1 開始、999 之後回到 1、跳過還在用的號碼、05:00 換日、00:30 仍算前一個 Market day、同時發號不重複、999 個號碼都在用時回 409）、所有不允許的狀態轉換回 409 且 Ticket 不變、四項安全風險（見下方）、Claim 次數限制、登入次數限制、錯誤格式與 422、log 不含祕密、Swagger 與 OpenAPI，以及「評審試用攤」（本機 seed 與 D1 seed 各跑一次：用設定的或印出的密碼登入、發號並走完流程、Map 上有它的 pin、動別人的 Ticket 回 403、密碼不出現在 log）。
+測試有兩個接縫。後端是 HTTP API：pytest 對 FastAPI app 送真正的 HTTP 請求，每個測試用一個新的、已 seed 的 SQLite，只檢查用戶端看得到的東西（狀態碼、回應內容、cookie），不查資料表、不呼叫內部函式。測試檔在 `tests/`，涵蓋：完整流程、號碼分配（從 1 開始、999 之後回到 1、跳過還在用的號碼、05:00 換日、00:30 仍算前一個 Market day、同時發號不重複、999 個號碼都在用時回 409）、所有不允許的狀態轉換回 409 且 Ticket 不變、四項安全風險（見下方）、Claim 次數限制、登入次數限制、錯誤格式與 422、log 不含祕密、Swagger 與 OpenAPI，以及「評審試用攤」（本機 seed 與 D1 seed 各跑一次：用設定的或印出的密碼登入、發號並走完流程、Map 上有它的 pin、動別人的 Ticket 回 403、密碼不出現在 log），以及影片截圖的固定檔名與缺圖檢查（`tests/test_stills.py`，不開瀏覽器）。
 
 前端是整個 App：`frontend/src/test/renderApp.tsx` 在某個網址 render 整個 App（和瀏覽器載入 `index.html` 後一樣），只把 `fetch` 換成預先設定的 API 回應，從畫面上看得到的文字與角色檢查結果，不測個別元件。測試檔在 `frontend/src/` 下的 `*.test.tsx`，涵蓋：首頁（各區塊的順序、「評審請由此」跳轉、各個連結、從 `docs/proposal.md` 與 `docs/ai-and-security.md` 顯示的產品提案與 AI 使用與資安紀錄（標題、風險表、【假設】顯示成「假設」標籤），以及標題、按鈕與連結文字不用英文；內文可以出現英文）、Claim 頁的各種失敗訊息、Board、Vendor 畫面，以及這些畫面上沒有英文。
+
+## 影片用的截圖
+
+示範影片裡的 App 畫面，都是用一個指令從真的 App 截下來的，所以畫面永遠跟目前的介面一致，每跑一次也等於把正常流程和錯誤流程在真的瀏覽器裡走過一遍。這個指令不屬於 `pytest` 或 `npm test`，因為它需要瀏覽器和一個執行中的伺服器。
+
+第一次執行前先裝好 Chromium（只要一次）：
+
+```sh
+uv run --group stills playwright install chromium
+```
+
+之後每次截圖：
+
+```sh
+uv run --group stills stills            # 存到 stills/
+uv run --group stills stills <資料夾>    # 存到別的資料夾
+```
+
+需要：uv、Node.js 20 以上與 npm（會先建置前端），以及上面裝好的 Chromium（[Playwright](https://playwright.dev/python/)，放在 `pyproject.toml` 的 `stills` dependency group，平常 `uv run pytest` 不會安裝它）。畫面要顯示中文，系統需要有中文字型（例如 Noto Sans CJK）。
+
+它會自己做完這些事，不碰線上網站：
+
+1. 在暫存資料夾建立一個新的 SQLite，執行 `seed`。示範 Vendor 與「評審試用攤」的密碼都是這次執行隨機產生的，只透過環境變數 `READYYET_DEMO_PASSWORD`、`READYYET_REVIEWER_PASSWORD` 交給 seed 和瀏覽器，不會印出來，也不會寫進任何檔案；你自己環境裡設定的這兩個變數會被蓋掉。
+2. 在 `127.0.0.1` 的一個空閒 port 執行 `serve`（先建置前端）。
+3. 用 Chromium 模擬手機畫面（Pixel 7，412×839，2.625 倍，截圖為 1082×2202 像素），以 `reviewer` 登入「評審試用攤」，走完整個流程並存下編號截圖。Vendor 一個分頁、Customer 另一個分頁，各有自己的 cookie，就像兩支手機。
+4. 結束後關掉伺服器、刪掉暫存資料庫，並確認每張截圖都在。
+
+每一步都會先等畫面上出現預期的內容（最多 15 秒，因為 Board 每 5 秒才更新一次）才截圖；等不到就立刻停下，以非 0 結束，並印出是哪一張截圖、等的是什麼，例如 `FAILED: step 03-board-waiting.png: expected 評審試用攤's Ticket 1 as 製作中, but it did not appear.`，後面附上當時畫面的結構。每次執行前會先刪掉資料夾裡舊的 `.png`，所以失敗時不會留下上一次的截圖混在一起。
+
+輸出資料夾 `stills/` 已加進 `.gitignore`。檔名固定，影片建置（RY_28）就靠這些檔名找畫面，改名時兩邊要一起改：
+
+| 檔名 | 畫面 |
+| --- | --- |
+| `01-vendor-sign-in.png` | 攤商登入畫面，已填好帳號 `reviewer`（密碼遮住） |
+| `02-vendor-qr-code.png` | 按「+」後，「評審試用攤」畫面上的 1 號和它的一次性 QR code |
+| `03-board-waiting.png` | Customer Claim 1 號之後的 Board：評審試用攤 1 號「製作中」，下面是攤位地圖 |
+| `04-vendor-ready-refused.png` | 錯誤流程：2 號還沒被 Claim 就按「可取餐」，Vendor 看到「2 號無法變更：只有已被顧客認領、還在製作中的號碼牌才能標為可取餐。未認領的請喊號。」，2 號標示「未認領（需喊號）」 |
+| `05-vendor-ready-after-claim.png` | 怎麼補救：另一位 Customer 掃了 2 號之後，Vendor 再按一次「可取餐」，出現「完成：2 號已標為可取餐」 |
+| `06-board-ready.png` | Vendor 把 1 號標為可取餐後，第一位 Customer 的 Board：1 號「可取餐」 |
+| `07-board-collected.png` | Vendor 標為已取餐後，Board 上展開「已取餐或已取消（1）」：1 號「已取餐」 |
+
+檔名清單在 `src/readyyet/video/stills.py` 的 `STILLS`，`missing_stills()` 可以列出資料夾裡缺了哪幾張；`tests/test_stills.py` 鎖住這份清單。
 
 ## 用 Swagger 走完整個 Ticket 流程
 
@@ -337,6 +380,7 @@ src/readyyet/
     store.py     Store：API 需要的資料操作，用 sql.py 的語句組成
   seed.py        示範資料
   passwords.py   PBKDF2-SHA256 密碼雜湊
+  video/stills.py `uv run --group stills stills`：用 Playwright 從真的 App 截出影片用的畫面
 src/worker.py    Cloudflare Worker 進入點（wrangler.jsonc 的 main）
 frontend/        React + TypeScript + Vite + Tailwind CSS
   public/diagrams/  共用的 SVG 圖：core-flow.svg（號碼牌流程）、security.svg（四項安全風險），首頁與展示影片都用這兩張
