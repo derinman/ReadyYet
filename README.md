@@ -25,7 +25,7 @@
 - 前端：<http://127.0.0.1:8000/>（Vendor 畫面 `/vendor`；Claim 頁 `/claim/<code>`；Board `/board/<market_id>`）
 - Swagger：<http://127.0.0.1:8000/docs>
 
-`uv run seed` 會建立一個示範 Market（「寧夏夜市 Demo」，id 1，Asia/Taipei、每天 05:00 換日、一張 Map 圖）與 5 個 Vendor（含登入帳號與 Map 上的位置）。示範密碼不會存在 repo 裡：若有設定環境變數 `READYYET_DEMO_PASSWORD`，所有 Vendor 都用這組密碼；否則每次 seed 隨機產生並印在終端機上，例如：
+`uv run seed` 會建立一個示範 Market（「寧夏夜市（示範）」，id 1，Asia/Taipei、每天 05:00 換日、一張 Map 圖）與 5 個 Vendor（含登入帳號與 Map 上的位置）。示範密碼不會存在 repo 裡：若有設定環境變數 `READYYET_DEMO_PASSWORD`，所有 Vendor 都用這組密碼；否則每次 seed 隨機產生並印在終端機上，例如：
 
 ```
 Seeded ./readyyet.db: Market 1, 5 Vendors
@@ -150,7 +150,7 @@ Customer 沒掃 QR code 時，系統無法通知他，所以 Vendor 必須喊號
 
 **seed 或模擬**
 
-- Market、Organizer 的設定、Vendor 與帳號、Map 圖與 pin 位置：全部由 `uv run seed` 建立，Market「寧夏夜市 Demo」與 5 個攤位是虛構的示範資料，Map 是一張示範用的 SVG（`/map-demo.svg`），不是真實夜市的配置。
+- Market、Organizer 的設定、Vendor 與帳號、Map 圖與 pin 位置：全部由 `uv run seed` 建立，Market「寧夏夜市（示範）」與 5 個攤位是虛構的示範資料，Map 是一張示範用的 SVG（`/map-demo.svg`），不是真實夜市的配置。
 - 測試中的時間由可手動設定的時鐘控制（例如模擬 00:30、05:00 換日）。
 - 本機沒有 Cloudflare，Claim 次數限制用連線來源位址代替 `CF-Connecting-IP`。
 - 前端沒有自動化測試，也沒有在實體手機上確認過（含 Map、震動與提示音）。

@@ -12,7 +12,7 @@ from readyyet.db.sql_file import SqlFileDatabase
 from readyyet.passwords import hash_password
 
 DEMO_MARKET = {
-    "name": "寧夏夜市 Demo",
+    "name": "寧夏夜市（示範）",
     "map_picture": "/map-demo.svg",
     "time_zone": "Asia/Taipei",
     "rollover_time": "05:00",

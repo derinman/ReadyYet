@@ -15,7 +15,7 @@ export default function BoardPage({ marketId }: { marketId: number }) {
   return (
     <main className="mx-auto flex min-h-dvh max-w-lg flex-col gap-4 bg-neutral-950 px-4 py-6 text-neutral-100">
       <div className="flex items-center justify-between gap-2">
-        <h1 className="text-2xl font-bold">我的 Ticket</h1>
+        <h1 className="text-2xl font-bold">我的號碼牌</h1>
         <button
           onClick={enableSound}
           disabled={soundOn}
@@ -26,7 +26,7 @@ export default function BoardPage({ marketId }: { marketId: number }) {
       </div>
       {offline && <OfflineNotice updatedAt={updatedAt} />}
       {noBoard && (
-        <p className="text-neutral-300">這裡還沒有你的 Ticket。請掃描攤商的 QR code。</p>
+        <p className="text-neutral-300">這裡還沒有你的號碼牌。請掃描攤商的 QR code。</p>
       )}
       {!noBoard && !board && !offline && <p className="text-neutral-400">載入中…</p>}
       {!noBoard && board && (

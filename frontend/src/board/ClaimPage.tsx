@@ -8,9 +8,9 @@ function failure(error: unknown): State {
   if (error instanceof ApiError) {
     if (error.status === 0) return { kind: "failed", message: "無法連線到伺服器，請再試一次。", retry: true };
     if (error.code === "already_claimed")
-      return { kind: "failed", message: "這張 Ticket 已經被別人認領了。請向攤商確認。", retry: false };
+      return { kind: "failed", message: "這張號碼牌已經被別人認領了。請向攤商確認。", retry: false };
     if (error.code === "ticket_closed")
-      return { kind: "failed", message: "這張 Ticket 已經取消了。請向攤商確認。", retry: false };
+      return { kind: "failed", message: "這張號碼牌已經取消了。請向攤商確認。", retry: false };
     if (error.status === 404)
       return { kind: "failed", message: "無法辨識這個 QR code。請向攤商確認。", retry: false };
     if (error.status === 429)
@@ -44,8 +44,8 @@ export default function ClaimPage({ code }: { code: string }) {
 
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-neutral-950 p-6 text-center text-neutral-100">
-      <h1 className="text-2xl font-bold">好了沒 ReadyYet</h1>
-      {state.kind === "claiming" && <p className="text-neutral-300">正在認領 Ticket…</p>}
+      <h1 className="text-2xl font-bold">好了沒</h1>
+      {state.kind === "claiming" && <p className="text-neutral-300">正在認領號碼牌…</p>}
       {state.kind === "failed" && (
         <>
           <p role="alert" className="text-lg text-red-300">{state.message}</p>
