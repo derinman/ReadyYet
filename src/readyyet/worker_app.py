@@ -12,7 +12,7 @@ settings and the D1 adapter from `env`:
   wrangler.jsonc; `.dev.vars` sets "0" for `wrangler dev`, which serves plain http).
 
 Every request reaches the Worker through Cloudflare, so `behind_cloudflare` is
-on: the Claim limit trusts Cloudflare's `CF-Connecting-IP` header.
+on: the attempt limits (Claim and sign-in) trust Cloudflare's `CF-Connecting-IP` header.
 
 The front end is not served from here: Workers Static Assets serve
 frontend/dist, and only /api/*, /docs and /openapi.json reach this app.

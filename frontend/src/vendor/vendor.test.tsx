@@ -144,6 +144,42 @@ test("signing in without a connection says so in the shared network wording", as
   expect(findLatinLetters()).toEqual([]);
 });
 
+test("a wrong login or password shows the Chinese message, with no English", async () => {
+  renderApp("/vendor", {
+    "GET /api/vendor/me": notSignedIn,
+    "POST /api/vendor/sign-in": {
+      status: 401,
+      body: { code: "invalid_credentials", message: "Login or password is wrong.", field: null },
+    },
+  });
+  fireEvent.change(await screen.findByLabelText("帳號"), { target: { value: "oyster" } });
+  fireEvent.change(screen.getByLabelText("密碼"), { target: { value: "wrong" } });
+  fireEvent.click(screen.getByRole("button", { name: "登入" }));
+  expect((await screen.findByRole("alert")).textContent).toBe("帳號或密碼錯誤");
+  expect(findLatinLetters()).toEqual([]);
+});
+
+test("signing in too many times shows the Chinese wait message, with no English", async () => {
+  renderApp("/vendor", {
+    "GET /api/vendor/me": notSignedIn,
+    "POST /api/vendor/sign-in": {
+      status: 429,
+      body: {
+        code: "too_many_sign_ins",
+        message: "Too many sign-in attempts. Please wait a few minutes and try again.",
+        field: null,
+      },
+    },
+  });
+  fireEvent.change(await screen.findByLabelText("帳號"), { target: { value: "oyster" } });
+  fireEvent.change(screen.getByLabelText("密碼"), { target: { value: "secret" } });
+  fireEvent.click(screen.getByRole("button", { name: "登入" }));
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "嘗試太多次了，請 10 分鐘後再試，或聯絡主辦單位。",
+  );
+  expect(findLatinLetters()).toEqual([]);
+});
+
 test("issuing a Ticket without a connection says so in the shared network wording", async () => {
   renderApp("/vendor", {
     "GET /api/vendor/me": vendor,

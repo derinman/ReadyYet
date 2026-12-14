@@ -4,7 +4,8 @@ Never format values into these strings: bind them as `?` parameters.
 """
 
 DROP_TABLES = [
-    "DROP TABLE IF EXISTS claim_attempts",
+    "DROP TABLE IF EXISTS failed_attempts",
+    "DROP TABLE IF EXISTS claim_attempts",  # the old name of failed_attempts
     "DROP TABLE IF EXISTS vendor_sessions",
     "DROP TABLE IF EXISTS tickets",
     "DROP TABLE IF EXISTS boards",
@@ -69,7 +70,7 @@ CREATE_TABLES = [
     )
     """,
     """
-    CREATE TABLE IF NOT EXISTS claim_attempts (
+    CREATE TABLE IF NOT EXISTS failed_attempts (
         key TEXT NOT NULL,
         window_start TEXT NOT NULL,
         count INTEGER NOT NULL DEFAULT 0,
@@ -196,14 +197,14 @@ SELECT_BOARD_PINS = """
     ORDER BY v.id
 """
 
-# Claim limit (claim_limit.py): unknown Claim codes per client key per window.
-SELECT_CLAIM_FAILURES = """
-    SELECT count FROM claim_attempts WHERE key = ? AND window_start = ?
+# Attempt limits (failed_attempts.py): failed attempts per client key per window.
+SELECT_FAILED_ATTEMPTS = """
+    SELECT count FROM failed_attempts WHERE key = ? AND window_start = ?
 """
 
-RECORD_CLAIM_FAILURE = """
-    INSERT INTO claim_attempts (key, window_start, count) VALUES (?, ?, 1)
+RECORD_FAILED_ATTEMPT = """
+    INSERT INTO failed_attempts (key, window_start, count) VALUES (?, ?, 1)
     ON CONFLICT (key, window_start) DO UPDATE SET count = count + 1
 """
 
-DELETE_OLD_CLAIM_ATTEMPTS = "DELETE FROM claim_attempts WHERE window_start < ?"
+DELETE_OLD_FAILED_ATTEMPTS = "DELETE FROM failed_attempts WHERE window_start < ?"
