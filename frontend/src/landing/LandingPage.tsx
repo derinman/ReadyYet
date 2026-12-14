@@ -167,7 +167,7 @@ export default function LandingPage() {
                 src={step.shot.src}
                 alt={step.shot.alt}
                 width={360}
-                height={466}
+                height={576}
                 loading="lazy"
                 className="mt-3 h-auto w-full rounded-lg border border-neutral-800"
               />
