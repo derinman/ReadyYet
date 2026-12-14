@@ -28,7 +28,7 @@ export default function TicketList({
   /** Tapping a Ticket calls this with its Vendor, to highlight their pin. */
   onSelect?: (vendorId: number) => void;
 }) {
-  if (tickets.length === 0) return <p className="text-neutral-400">還沒有 Ticket。</p>;
+  if (tickets.length === 0) return <p className="text-neutral-400">還沒有號碼牌。</p>;
   const sorted = byState(tickets);
   const live = sorted.filter((t) => t.state === "ready" || t.state === "waiting");
   const done = sorted.filter((t) => t.state === "collected" || t.state === "cancelled");
@@ -46,7 +46,7 @@ export default function TicketList({
   );
   return (
     <div className="flex flex-col gap-3">
-      {live.length > 0 ? rows(live) : <p className="text-neutral-400">沒有進行中的 Ticket。</p>}
+      {live.length > 0 ? rows(live) : <p className="text-neutral-400">沒有進行中的號碼牌。</p>}
       {done.length > 0 && (
         <details className="text-neutral-400">
           <summary className="min-h-11 cursor-pointer py-2">已取餐或已取消（{done.length}）</summary>
