@@ -161,14 +161,9 @@ export default function LandingPage() {
       <TrySection />
 
       <div className="mx-auto max-w-3xl px-6">
-        <div className="flex flex-wrap gap-3">
-          <a href="/vendor" className="rounded-lg bg-amber-400 px-5 py-3 font-semibold text-black">
-            試用攤商畫面
-          </a>
-          <a href="#how" className="rounded-lg border border-neutral-700 px-5 py-3">
-            怎麼運作
-          </a>
-        </div>
+        <a href="/vendor" className="inline-block rounded-lg bg-amber-400 px-5 py-3 font-semibold text-black">
+          試用攤商畫面
+        </a>
       </div>
 
       <Section id="how" title="怎麼運作">

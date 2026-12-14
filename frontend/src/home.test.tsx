@@ -47,7 +47,7 @@ function expectInOrder(elements: HTMLElement[]) {
   }
 }
 
-test("the landing page runs hero, video, 親自試用, the hero buttons, 怎麼運作, 給誰用, then 評審導覽", () => {
+test("the landing page runs hero, video, 親自試用, 試用攤商畫面, 怎麼運作, 給誰用, then 評審導覽", () => {
   renderApp("/");
   const heading = (name: string) => screen.getByRole("heading", { name });
   expectInOrder([
@@ -56,7 +56,6 @@ test("the landing page runs hero, video, 親自試用, the hero buttons, 怎麼�
     screen.getByRole("region", { name: "成果展示影片" }),
     heading("親自試用"),
     screen.getByRole("link", { name: "試用攤商畫面" }),
-    screen.getByRole("link", { name: "怎麼運作" }),
     heading("怎麼運作"),
     heading("給誰用"),
     heading("評審導覽"),
@@ -98,14 +97,13 @@ test("評審導覽 points back up to 親自試用", () => {
   );
 });
 
-test("the hero's 試用攤商畫面 opens the Vendor screen and 怎麼運作 scrolls to its section", () => {
+test("the hero's only button is 試用攤商畫面, which opens the Vendor screen", () => {
   renderApp("/");
   expect(screen.getByRole("link", { name: "試用攤商畫面" })).toHaveProperty(
     "pathname",
     "/vendor",
   );
-  const how = linkTarget(screen.getByRole("link", { name: "怎麼運作" }));
-  expect(within(how).getByRole("heading", { name: "怎麼運作" })).toBeTruthy();
+  expect(screen.queryByRole("link", { name: "怎麼運作" })).toBeNull();
 });
 
 test("D 成果展示 points back up to the video slot", () => {
