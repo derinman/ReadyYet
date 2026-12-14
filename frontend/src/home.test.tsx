@@ -189,3 +189,24 @@ test("C AI 使用與資安紀錄 opens with the security diagram, described in C
   expect(first).toHaveProperty("alt", expect.stringMatching(/資安.*我的號碼牌.*認領.*攤商.*密碼/));
   expect(first.getAttribute("src")).toBe("/diagrams/security.svg");
 });
+
+// Everything a reviewer can read on "/": the text, plus attribute values such
+// as image descriptions and accessible names.
+function everythingOnThePage(): string {
+  const attributes = [...document.body.querySelectorAll("*")].flatMap((el) =>
+    [...el.attributes].map((attr) => attr.value),
+  );
+  return [document.title, document.body.textContent ?? "", ...attributes].join("\n");
+}
+
+test("the landing page has no 〔…〕 placeholder left anywhere", () => {
+  renderApp("/");
+  expect(everythingOnThePage()).not.toMatch(/[〔〕]/);
+});
+
+// The role line looks like 「應徵：後端工程師」 and goes only in the README.
+// Prose that mentions the track, as the AI record's 範圍 line does, is fine.
+test("the landing page has no 應徵 role line", () => {
+  renderApp("/");
+  expect(everythingOnThePage()).not.toMatch(/應徵\s*[：:]/);
+});
