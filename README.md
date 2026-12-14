@@ -1,7 +1,5 @@
 # 好了沒 ReadyYet
 
-應徵：後端工程師
-
 在夜市、音樂祭美食區或市集，Customer 點餐後拿到一張油膩的號碼牌，只能走回攤位問「好了沒」。ReadyYet 把號碼牌換成 Ticket：Vendor 在手機按「+」產生一次性的 QR code，Customer 用手機相機掃描（Claim），不用裝 App、不用註冊。之後 Customer 的 Board 會在同一頁顯示他在這個 Market 裡所有 Vendor 的 Ticket（攤名、號碼、狀態）與一張 Map；Vendor 標記「可取餐」後，Board 在幾秒內顯示，並震動、發出聲音。ReadyYet 不碰餐點與付款，Vendor 照常收現金、LINE Pay。
 
 **線上展示**：<https://readyyet.yiminman.com>。網站首頁 `/` 就是評審的入口：上半部是給主辦單位和攤商看的產品介紹，往下是「評審導覽」，依繳交項目 A 到 D 排好（A 產品提案、B 程式碼與文件、C AI 使用與資安紀錄、D 成果展示影片）；頁面最上方的「評審請由此 ↓」會直接跳到評審導覽。攤商畫面在 [/vendor](https://readyyet.yiminman.com/vendor)，API 文件在 [/docs](https://readyyet.yiminman.com/docs)。

@@ -207,7 +207,7 @@ test("the landing page has no 〔…〕 placeholder left anywhere", () => {
   expect(everythingOnThePage()).not.toMatch(/[〔〕]/);
 });
 
-// 應徵 (the job track) goes only in the README, never on the site.
+// 應徵 (the job track) never appears on the site.
 test("the landing page never says 應徵", () => {
   renderApp("/");
   expect(everythingOnThePage()).not.toMatch(/應徵/);
