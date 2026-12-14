@@ -59,13 +59,13 @@ Seeded ./readyyet.db: Market 1, 6 Vendors
 
 ### 測試結果
 
-`uv run pytest`（2026-12-14 在本機執行）：**152 passed**，約 18 秒。
+`uv run pytest`（2026-12-14 在本機執行）：**157 passed**，約 19 秒。
 
-`npm test`（在 `frontend/`，2026-12-14 在本機執行）：**49 passed**，不到 1 秒（Vitest + happy-dom）。
+`npm test`（在 `frontend/`，2026-12-14 在本機執行）：**50 passed**，不到 1 秒（Vitest + happy-dom）。
 
-測試有兩個接縫。後端是 HTTP API：pytest 對 FastAPI app 送真正的 HTTP 請求，每個測試用一個新的、已 seed 的 SQLite，只檢查用戶端看得到的東西（狀態碼、回應內容、cookie），不查資料表、不呼叫內部函式。測試檔在 `tests/`，涵蓋：完整流程、號碼分配（從 1 開始、999 之後回到 1、跳過還在用的號碼、05:00 換日、00:30 仍算前一個 Market day、同時發號不重複、999 個號碼都在用時回 409）、所有不允許的狀態轉換回 409 且 Ticket 不變、四項安全風險（見下方）、Claim 次數限制、登入次數限制、錯誤格式與 422、log 不含祕密、Swagger 與 OpenAPI，以及「評審試用攤」（本機 seed 與 D1 seed 各跑一次：用設定的或印出的密碼登入、發號並走完流程、Map 上有它的 pin、動別人的 Ticket 回 403、密碼不出現在 log），以及影片截圖的固定檔名與缺圖檢查（`tests/test_stills.py`，不開瀏覽器），還有示範影片的時間計算、幕的順序、材料與成品檢查（`tests/test_video_build.py`，不需要 ffmpeg）。
+測試有兩個接縫。後端是 HTTP API：pytest 對 FastAPI app 送真正的 HTTP 請求，每個測試用一個新的、已 seed 的 SQLite，只檢查用戶端看得到的東西（狀態碼、回應內容、cookie），不查資料表、不呼叫內部函式。測試檔在 `tests/`，涵蓋：完整流程、號碼分配（從 1 開始、999 之後回到 1、跳過還在用的號碼、05:00 換日、00:30 仍算前一個 Market day、同時發號不重複、999 個號碼都在用時回 409）、所有不允許的狀態轉換回 409 且 Ticket 不變、四項安全風險（見下方）、Claim 次數限制、登入次數限制、錯誤格式與 422、log 不含祕密、Swagger 與 OpenAPI，以及「評審試用攤」（本機 seed 與 D1 seed 各跑一次：用設定的或印出的密碼登入、發號並走完流程、Map 上有它的 pin、動別人的 Ticket 回 403、密碼不出現在 log），以及影片截圖的固定檔名與缺圖檢查（`tests/test_stills.py`，不開瀏覽器），還有示範影片的時間計算（含字幕檔的 `# 秒數: N`）、幕的順序、字型選擇、材料與成品檢查（`tests/test_video_build.py`，不需要 ffmpeg）。
 
-前端是整個 App：`frontend/src/test/renderApp.tsx` 在某個網址 render 整個 App（和瀏覽器載入 `index.html` 後一樣），只把 `fetch` 換成預先設定的 API 回應，從畫面上看得到的文字與角色檢查結果，不測個別元件。測試檔在 `frontend/src/` 下的 `*.test.tsx`，涵蓋：首頁（各區塊的順序、「評審請由此」跳轉、各個連結、影片區塊用一般的 `<video>` 播放網站自己的 `/video/readyyet-demo.mp4`、「怎麼運作」三個步驟各有一張截圖、從 `docs/proposal.md` 與 `docs/ai-and-security.md` 顯示的產品提案與 AI 使用與資安紀錄（標題、風險表、【假設】顯示成「假設」標籤），以及標題、按鈕與連結文字不用英文；內文可以出現英文）、Claim 頁的各種失敗訊息、Board、Vendor 畫面，以及這些畫面上沒有英文。
+前端是整個 App：`frontend/src/test/renderApp.tsx` 在某個網址 render 整個 App（和瀏覽器載入 `index.html` 後一樣），只把 `fetch` 換成預先設定的 API 回應，從畫面上看得到的文字與角色檢查結果，不測個別元件。測試檔在 `frontend/src/` 下的 `*.test.tsx`，涵蓋：首頁（各區塊的順序、「評審請由此」跳轉、各個連結、影片區塊用一般的 `<video>` 播放網站自己的 `/video/readyyet-demo.mp4`，影片載入失敗時改顯示中文提示、「怎麼運作」三個步驟各有一張截圖、從 `docs/proposal.md` 與 `docs/ai-and-security.md` 顯示的產品提案與 AI 使用與資安紀錄（標題、風險表、【假設】顯示成「假設」標籤），以及標題、按鈕與連結文字不用英文；內文可以出現英文）、Claim 頁的各種失敗訊息、Board、Vendor 畫面，以及這些畫面上沒有英文。
 
 ## 影片用的截圖
 
@@ -137,7 +137,7 @@ uv run --group stills video    # 用截圖、圖表和字幕檔建置影片
 5. 檢查成品：超過 25 MiB（Cloudflare Workers 單一靜態檔案的上限）、短於 3 分鐘或長於 5 分鐘、或有音軌，就以非 0 結束並說明原因，也不會複製到前端。
 6. 通過檢查後，存成 `video/build/readyyet-demo.mp4`，並複製一份到 `frontend/public/video/readyyet-demo.mp4`。之後 `npm run build`（`uv run serve` 也會先建置前端）就會把它放進 `frontend/dist/`，首頁在 `/video/readyyet-demo.mp4` 播放。這兩個檔案都在 `.gitignore` 裡，repo 只存做法，不存影片。
 
-2026-12-14 在本機建置的結果：7 幕、43 句字幕，長 233.5 秒（3 分 53.5 秒），2.9 MiB，ffprobe 只看到一個 1920×1080 的 H.264 影像串流，沒有音軌。
+2026-12-14 在本機建置的結果：7 幕、43 句字幕，長 234.3 秒（3 分 54.3 秒），2.9 MiB，ffprobe 只看到一個 1920×1080 的 H.264 影像串流，沒有音軌。
 
 **字幕檔**在 `video/narration/`，一幕一個檔案，依序是：
 
@@ -160,7 +160,7 @@ uv run --group stills video    # 用截圖、圖表和字幕檔建置影片
 - 幕的順序、每一幕用哪些畫面、字卡上的文字，都在 `src/readyyet/video/build.py` 的 `SCENES` 裡。
 - 現在的字幕是暫定稿，作者會在 RY_29 重寫；改完記得重跑上面兩個指令，確認總長度仍在 3 到 5 分鐘之間。
 
-`tests/test_video_build.py` 測試不需要 ffmpeg 和瀏覽器的部分：每一幕的時間怎麼算、幕的順序與每一幕用到的畫面、缺材料時的訊息，以及成品的大小、長度、音軌檢查。實際的畫面和編碼不在 `pytest` 裡，每次建置時，指令會用 ffprobe 自己檢查成品。
+`tests/test_video_build.py` 測試不需要 ffmpeg 和瀏覽器的部分：每一幕的時間怎麼算（包括 `# 秒數: N`）、用哪一套字型、幕的順序與每一幕用到的畫面、缺材料時的訊息，以及成品的大小、長度、音軌檢查。實際的畫面和編碼不在 `pytest` 裡，每次建置時，指令會用 ffprobe 自己檢查成品。
 
 ## 用 Swagger 走完整個 Ticket 流程
 
