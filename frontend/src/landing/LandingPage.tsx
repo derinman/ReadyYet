@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import Wordmark from "../Wordmark";
 import aiAndSecurity from "../../../docs/ai-and-security.md?raw";
 import proposal from "../../../docs/proposal.md?raw";
@@ -90,6 +90,31 @@ function Diagram({ src, alt }: { src: string; alt: string }) {
   return <img src={src} alt={alt} width={1600} height={900} className="h-auto w-full rounded-lg" />;
 }
 
+/** The demo video, or a placeholder when the file is missing or can't play,
+ * so the slot never shows a dead black player. */
+function DemoVideo() {
+  const [failed, setFailed] = useState(false);
+  if (failed) {
+    return (
+      <div className="flex aspect-video w-full items-center justify-center rounded-lg border border-dashed border-neutral-700 bg-neutral-900 p-6 text-center text-neutral-400">
+        影片還在準備中，完成後會放在這裡。
+      </div>
+    );
+  }
+  return (
+    <video
+      src={DEMO_VIDEO}
+      controls
+      preload="metadata"
+      playsInline
+      width={1920}
+      height={1080}
+      onError={() => setFailed(true)}
+      className="aspect-video h-auto w-full rounded-lg bg-neutral-900"
+    />
+  );
+}
+
 export default function LandingPage() {
   return (
     <main className="min-h-dvh bg-neutral-950 text-neutral-100">
@@ -119,15 +144,7 @@ export default function LandingPage() {
       </header>
 
       <section id="video" aria-label="成果展示影片" className="mx-auto max-w-3xl scroll-mt-4 px-6">
-        <video
-          src={DEMO_VIDEO}
-          controls
-          preload="metadata"
-          playsInline
-          width={1920}
-          height={1080}
-          className="aspect-video h-auto w-full rounded-lg bg-neutral-900"
-        />
+        <DemoVideo />
       </section>
 
       <Section id="how" title="怎麼運作">

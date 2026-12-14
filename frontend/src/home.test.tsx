@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { findLatinLettersInLabels } from "./test/latinLetters";
 import { renderApp } from "./test/renderApp";
@@ -128,6 +128,16 @@ test("the video slot plays the site's own demo video in a plain <video> with con
   // Served by the site itself: no third-party player is embedded.
   expect(slot.querySelector("iframe")).toBeNull();
   expect(fetch).not.toHaveBeenCalled();
+});
+
+test("when the demo video can't load, the slot shows a Chinese placeholder instead of a dead player", () => {
+  renderApp("/");
+  const slot = screen.getByRole("region", { name: "成果展示影片" });
+  fireEvent.error(slot.querySelector("video")!);
+  expect(slot.querySelector("video")).toBeNull();
+  expect(within(slot).getByText(/影片.*準備中/)).toBeTruthy();
+  expect(slot.id).toBe("video");
+  expect(findLatinLettersInLabels()).toEqual([]);
 });
 
 test("怎麼運作 shows a screenshot of the real app for each of its three steps", () => {
