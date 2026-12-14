@@ -133,6 +133,10 @@ Customer 沒掃 QR code 時，系統無法通知他，所以 Vendor 必須喊號
 
 其他相關保護與測試：錯的帳號與錯的密碼回同樣的 401，不透露帳號是否存在（`test_wrong_login_and_wrong_password_get_the_same_401`）；未預期的錯誤回 500 且不含 stack trace 或 SQL（`test_unexpected_failure_returns_500_without_internal_details`）；請求紀錄只記 method、route 樣板、status 與 Vendor / Board id，不記 token、cookie、Claim code（`tests/test_logging.py`、`test_the_claim_log_names_the_board_but_never_the_code_or_token`）；所有 SQL 都用 `?` 參數綁定（ADR 0001）；密碼用 PBKDF2-SHA256（100,000 次、每組密碼各自的 salt）。
 
+SQL injection 有測試（`tests/test_sql_injection.py`）：登入帳號填 `' OR 1=1 --`（即使配上真的密碼）回一般的 401 `invalid_credentials`，之後真的 Vendor 照常登入（`test_an_injection_login_gets_the_ordinary_401_and_the_real_vendor_still_signs_in`）；Claim code 填 `x' OR '1'='1` 回 404 `unknown_code`，Vendor 的 Ticket 仍是 Waiting、沒有被 Claim（`test_an_injection_claim_code_gets_404_and_leaves_the_vendors_tickets_waiting`）。
+
+沒有加 CSP 等安全標頭：React 會跳脫所有輸出、不呈現任何使用者提供的 HTML，而且 Ticket 只帶號碼與狀態，沒有可注入的文字。
+
 ### Claim 次數限制
 
 為了防止有人猜 Claim code：同一個用戶端位址在 10 分鐘的固定時段內送出 10 個不存在的 Claim code 後，該時段剩下的時間裡，這個位址的所有 Claim 都回 429（`too_many_claims`），Claim 頁會顯示「嘗試太多次了」。
