@@ -10,6 +10,11 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     proxy: { "/api": "http://127.0.0.1:8000" },
+    // The landing page and its tests import ../docs/*.md?raw. Vite only
+    // serves ?raw files inside fs.allow, so on a cold cache it can refuse
+    // them ("Denied ID"). Paths are relative to this folder; "." keeps the
+    // default (this folder is its own workspace root).
+    fs: { allow: [".", "../docs"] },
   },
   test: {
     environment: "happy-dom",

@@ -62,7 +62,6 @@ const TRY_STEPS = [
 
 const LINKS = [
   { label: "原始碼", href: "https://github.com/derinman/ReadyYet", note: "GitHub 上的完整程式碼，README 寫了怎麼在本機跑起來、怎麼跑測試。" },
-  { label: "工作看板", href: "https://trello.com/b/e0hdmEW3", note: "Trello 上從規格到實作的每張卡片。看板當初就用英文寫，是開發當下的原始紀錄，所以保留原樣。" },
   { label: "API 文件", href: "/docs", note: "Swagger 互動文件，不開前端也能把號碼牌流程從頭跑一遍。" },
 ];
 

@@ -2,7 +2,7 @@
 
 <!-- 網站「評審導覽」的 C 段直接顯示這份文件。改完重新 build 前端，網站就會更新。 -->
 
-這個專案從規格、拆卡片、寫程式到寫測試，有很大一部分是 AI agent 在我的指示下完成的；每一步要做什麼由我決定，結果也都由我審查、驗證後才合併。下面的提示詞、事件與測試結果都查得到出處：git 歷史、Trello 卡片（以 `RY_<n>` 編號），以及 `tests/` 裡的測試。
+這個專案從規格、拆卡片、寫程式到寫測試，有很大一部分是 AI agent 在我的指示下完成的；每一步要做什麼由我決定，結果也都由我審查、驗證後才合併。下面的提示詞、事件與測試結果都查得到出處：git 歷史，以及 `tests/` 裡的測試；commit 訊息和分支名稱裡的 `RY_<n>` 是規格的編號，可以順著它對回每一次修改。
 
 ## 資安風險與防護
 
@@ -13,7 +13,15 @@
 | **3. Vendor 移動別的 Vendor 的 Ticket** | Vendor 的路由都要 httpOnly session cookie，沒有就 401。移動前先確認 Ticket 屬於這個 Vendor，否則 403 `not_your_ticket`；再用一個同時檢查 id、Vendor 和目前狀態的有條件 UPDATE，不允許的移動不會改到任何資料。 | `tests/test_ticket_moves.py`：Vendor B 把 Vendor A 的 Ticket 改成 ready、collected、cancelled 都回 403 且 Ticket 不變、讀取也回 403；`tests/test_vendor_auth.py`：沒有或捏造的 session 回 401 | 全部通過。手動：Vendor `chicken` 取消 `oyster` 的 Ticket → 403 `not_your_ticket`；讀取 → 403；`chicken` 的清單是空的。 |
 | **4. 猜 Vendor 的密碼** | 同一個帳號從同一個位址，10 分鐘內登入失敗 5 次後，剩下的時間一律回 429 `too_many_sign_ins`，連正確的密碼也一樣，猜的人無從得知有沒有猜中。帳號錯和密碼錯回同樣的 401。密碼用 PBKDF2-SHA256（100,000 次、各自的 salt）。 | `tests/test_sign_in_limit.py` 13 個測試：第 6 次回 429、鎖住時正確密碼也回 429、下一個時段恢復、別的帳號和別的位址不受影響、已登入的 Vendor 不受影響、偽造 `CF-Connecting-IP` 躲不過 | 全部通過。手動（本機）：`oyster` 連錯 5 次 → 401；第 6 次 → 429；接著用正確密碼 → 429；加上偽造的 `CF-Connecting-IP` → 仍是 429；同一個位址登入 `chicken` → 200。上線後我自己在正式網站上連錯 5 次，果然登不進去，等過了 10 分鐘才又登入成功。 |
 
-2026-12-14 重跑上面這幾個測試檔：77 個測試全部通過。SQL injection 另外有測試（`tests/test_sql_injection.py`）：登入帳號填 `' OR 1=1 --` 回一般的 401，Claim code 填 `x' OR '1'='1` 回 404，資料完全沒變；所有 SQL 一律用 `?` 參數綁定（ADR 0001）。
+其他相關的保護和測試：
+
+- 帳號錯和密碼錯回同樣的 401，不透露帳號存不存在（`test_wrong_login_and_wrong_password_get_the_same_401`）。
+- 發生未預期的錯誤時回 500，回應裡沒有 stack trace，也沒有 SQL（`test_unexpected_failure_returns_500_without_internal_details`）。
+- 請求紀錄只記 method、路由樣板、狀態碼和 Vendor／Board 的 id，不記 token、cookie 或 Claim code（`tests/test_logging.py`、`test_the_claim_log_names_the_board_but_never_the_code_or_token`）。
+
+**沒有加 CSP 等安全標頭**：React 會跳脫所有輸出，網站也不顯示任何使用者提供的 HTML；Ticket 只帶號碼和狀態，沒有可以注入的文字。
+
+2026-12-14 重跑資安表裡的這幾個測試檔：77 個測試全部通過。SQL injection 另外有測試（`tests/test_sql_injection.py`）：登入帳號填 `' OR 1=1 --` 回一般的 401，Claim code 填 `x' OR '1'='1` 回 404，資料完全沒變；所有 SQL 一律用 `?` 參數綁定（ADR 0001）。
 
 **XSS**：網站上唯一以 HTML 顯示的，是這個 repo 自己的 Markdown 文件（產品提案和這份紀錄），內容在 build 時就打包進前端，執行時不接受任何外部輸入。攤名、號碼、狀態這些資料一律交給 React 顯示，React 會自動跳脫，所以就算攤名裡寫了 `<script>`，畫面上也只是一串文字。
 
@@ -61,7 +69,7 @@
 
 ## 我怎麼發現、怎麼修正？
 
-1. **Claim 次數限制**：是 MVP 做完後那次對照規格的審查抓到的。修正方式是加一個設定 `behind_cloudflare`，只有 Cloudflare Worker 會打開它；其他情況一律用連線本身的位址。新增的測試 `test_a_made_up_cloudflare_header_does_not_escape_the_limit_locally` 證明偽造的標頭躲不過限制，那段錯誤的註解也改寫了，README 寫明這個限制的取捨。後來做登入次數限制時，也照同樣的規則寫了同名的測試。
+1. **Claim 次數限制**：是 MVP 做完後那次對照規格的審查抓到的。修正方式是加一個設定 `behind_cloudflare`，只有 Cloudflare Worker 會打開它；其他情況一律用連線本身的位址。新增的測試 `test_a_made_up_cloudflare_header_does_not_escape_the_limit_locally` 證明偽造的標頭躲不過限制，那段錯誤的註解也改寫了，這個限制的取捨寫在[次數限制](https://github.com/derinman/ReadyYet/blob/main/docs/rate-limits.md)這一頁。後來做登入次數限制時，也照同樣的規則寫了同名的測試。
 2. **登入次數限制**：是我拿挑戰簡報要 AI 逐條檢查初版時找出來的。修正是 RY_16：同一個帳號從同一個位址錯 5 次就鎖 10 分鐘，鎖住時連正確密碼也拒絕；和 Claim 次數限制共用同一套計數，加了 13 個測試。重新部署後，我自己在正式網站上連錯 5 次，確認真的登不進去，過了 10 分鐘才又能登入。
 
 這兩次之後，每個規格做完都固定再派兩個 agent 審查（一個看規範、一個看規格），每一份報告我都讀過才合併；每項安全風險都要有測試和實際操作的結果，寫進上面的表格。

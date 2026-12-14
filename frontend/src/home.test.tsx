@@ -113,22 +113,42 @@ test("D 成果展示 points back up to the video slot", () => {
   );
 });
 
-test("B 程式碼與文件 links 原始碼 to GitHub, 工作看板 to Trello and API 文件 to /docs", () => {
-  renderApp("/");
-  const href = (name: string) =>
-    screen.getByRole("link", { name }).getAttribute("href");
-  expect(href("原始碼")).toBe("https://github.com/derinman/ReadyYet");
-  expect(href("工作看板")).toBe("https://trello.com/b/e0hdmEW3");
-  expect(href("API 文件")).toBe("/docs");
-});
-
-test("the 工作看板 link explains why the Trello board is in English", () => {
+test("B 程式碼與文件 lists only 原始碼 (GitHub) and API 文件 (/docs), each with a note", () => {
   renderApp("/");
   const links = within(screen.getByRole("region", { name: "B 程式碼與文件" }));
-  const item = links
-    .getAllByRole("listitem")
-    .find((li) => within(li).queryByRole("link", { name: "工作看板" }))!;
-  expect(within(item).getByText(/英文.*原始紀錄/)).toBeTruthy();
+  const items = links.getAllByRole("listitem");
+  expect(items.map((li) => within(li).getByRole("link").textContent)).toEqual([
+    "原始碼",
+    "API 文件",
+  ]);
+  const href = (name: string) => links.getByRole("link", { name }).getAttribute("href");
+  expect(href("原始碼")).toBe("https://github.com/derinman/ReadyYet");
+  expect(href("API 文件")).toBe("/docs");
+  for (const li of items) {
+    const link = within(li).getByRole("link").textContent ?? "";
+    expect((li.textContent ?? "").replace(link, "").trim()).toMatch(/[\u4e00-\u9fff]/);
+  }
+});
+
+// The Trello board is private, so nothing on "/" may send a reviewer there.
+test("no link on the landing page goes to trello.com", () => {
+  renderApp("/");
+  const hrefs = [...document.querySelectorAll("a[href]")].map((a) => a.getAttribute("href")!);
+  expect(hrefs.filter((href) => /trello\.com/i.test(href))).toEqual([]);
+});
+
+test("the AI record names the git history and the tests as its evidence, not Trello cards", () => {
+  renderApp("/");
+  const record = within(screen.getByRole("region", { name: "C AI 使用與資安紀錄" }));
+  const evidence = record.getByText(/查得到出處/);
+  expect(evidence.textContent).toMatch(/git 歷史/);
+  expect(evidence.textContent).toMatch(/測試/);
+  expect(evidence.textContent).toMatch(/RY_<n>/);
+  expect(evidence.textContent).not.toMatch(/Trello/);
+  // How the work was done on Trello cards, and the tool list, still say so.
+  expect(record.getByText(/細節都寫在 Trello 卡片的規格裡/)).toBeTruthy();
+  expect(record.getByText(/透過 Trello 卡片、用 TDD/)).toBeTruthy();
+  expect(record.getByText(/Trello（規格與卡片）/)).toBeTruthy();
 });
 
 test("the video slot plays the site's own demo video in a plain <video> with controls", () => {
@@ -200,6 +220,15 @@ test("C AI 使用與資安紀錄 opens with the security diagram, described in C
   const [first] = record.getAllByRole("img");
   expect(first).toHaveProperty("alt", expect.stringMatching(/資安.*我的號碼牌.*認領.*攤商.*密碼/));
   expect(first.getAttribute("src")).toBe("/diagrams/security.svg");
+});
+
+test("C AI 使用與資安紀錄 sends the rate-limit trade-off to the rate-limits page on GitHub", () => {
+  renderApp("/");
+  const record = within(screen.getByRole("region", { name: "C AI 使用與資安紀錄" }));
+  expect(record.getByRole("link", { name: "次數限制" }).getAttribute("href")).toBe(
+    "https://github.com/derinman/ReadyYet/blob/main/docs/rate-limits.md",
+  );
+  expect(record.queryByText(/README 寫明這個限制的取捨/)).toBeNull();
 });
 
 // Everything a reviewer can perceive on "/": the visible text, the tab title,

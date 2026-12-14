@@ -81,6 +81,15 @@ test("C AI 使用與資安紀錄 says how XSS is handled and that the server enf
   expect(record.textContent).toMatch(/409/);
 });
 
+test("C AI 使用與資安紀錄 lists the other protections and why there is no CSP header", () => {
+  renderApp("/");
+  const text = deliverable("C AI 使用與資安紀錄").textContent ?? "";
+  expect(text).toMatch(/500.*stack trace/);
+  expect(text).toContain("tests/test_logging.py");
+  expect(text).toMatch(/Claim code/);
+  expect(text).toMatch(/CSP/);
+});
+
 test("C AI 使用與資安紀錄 has 我的貢獻與 AI 的角色, which states no hours", () => {
   renderApp("/");
   const record = deliverable("C AI 使用與資安紀錄");
