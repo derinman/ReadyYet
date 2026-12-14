@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import Wordmark from "../Wordmark";
+import proposal from "../../../docs/proposal.md?raw";
 import AssumptionBadge from "./AssumptionBadge";
+import MarkdownDocument from "./MarkdownDocument";
 
 // The page at "/": a product page for Organizers and Vendors first, then
 // 評審導覽 for reviewers, with deliverables A–D. Section order is settled
@@ -140,6 +142,7 @@ export default function LandingPage() {
           </p>
 
           <GuideHeading letter="A">產品提案</GuideHeading>
+          <MarkdownDocument source={proposal} />
 
           <GuideHeading letter="B">程式碼與文件</GuideHeading>
           <ul className="space-y-3">
