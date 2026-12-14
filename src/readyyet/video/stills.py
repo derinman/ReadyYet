@@ -2,7 +2,7 @@
 
 Seeds a fresh SQLite database in a temporary folder, starts the app on a free
 local port, and drives it in Chromium at a phone viewport, signed in as the
-reviewer Vendor (評審試用攤). Each step waits for its expected screen and saves a
+reviewer Vendor (REVIEWER_VENDOR in seed.py). Each step waits for its expected screen and saves a
 numbered still; if a screen doesn't appear, the run stops with a message naming
 the step. It only ever talks to 127.0.0.1, never the live site.
 
@@ -23,10 +23,12 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from readyyet.config import REPO_ROOT
+from readyyet.seed import DEMO_PASSWORD_VARIABLE, REVIEWER_PASSWORD_VARIABLE, REVIEWER_VENDOR
+from readyyet.video.files import has_content
 
 DEFAULT_FOLDER = REPO_ROOT / "stills"
-REVIEWER_LOGIN = "reviewer"
-REVIEWER_NAME = "評審試用攤"
+REVIEWER_LOGIN = REVIEWER_VENDOR.login
+REVIEWER_NAME = REVIEWER_VENDOR.display_name
 # A phone viewport that Chromium emulates natively (touch, mobile, device scale).
 DEVICE = "Pixel 7"
 # The Board and the Vendor list refresh every 5 seconds on their own.
@@ -52,11 +54,7 @@ STILLS: tuple[Still, ...] = (
 
 def missing_stills(folder: Path) -> list[str]:
     """The filenames of the stills that are absent from the folder, or empty."""
-    return [
-        still.filename
-        for still in STILLS
-        if not (folder / still.filename).is_file() or (folder / still.filename).stat().st_size == 0
-    ]
+    return [still.filename for still in STILLS if not has_content(folder / still.filename)]
 
 
 class StepFailed(Exception):
@@ -74,8 +72,8 @@ def main() -> None:
         env = {
             **os.environ,
             "READYYET_DB_PATH": str(Path(tmp) / "stills.db"),
-            "READYYET_DEMO_PASSWORD": secrets.token_urlsafe(16),
-            "READYYET_REVIEWER_PASSWORD": reviewer_password,
+            DEMO_PASSWORD_VARIABLE: secrets.token_urlsafe(16),
+            REVIEWER_PASSWORD_VARIABLE: reviewer_password,
             "READYYET_SECRET_KEY": secrets.token_urlsafe(32),
             "READYYET_HOST": "127.0.0.1",
             "READYYET_PORT": str(_free_port()),

@@ -1,10 +1,10 @@
 """Demo data: one Market and its Vendors, with logins and Map pin positions.
 
-Demo passwords come from the caller (the CLI reads READYYET_DEMO_PASSWORD) or
+Demo passwords come from the caller (the CLI reads DEMO_PASSWORD_VARIABLE) or
 are generated here and returned so the CLI can print them. None are committed.
 
 The reviewer Vendor is a sixth Vendor for hiring reviewers, kept apart from the
-demo Vendors: its password is its own (the CLI reads READYYET_REVIEWER_PASSWORD)
+demo Vendors: its password is its own (the CLI reads REVIEWER_PASSWORD_VARIABLE)
 and is never the demo password.
 """
 
@@ -22,16 +22,33 @@ DEMO_MARKET = {
     "rollover_time": "05:00",
 }
 
-# (display name, login, pin x, pin y): pins are fractions of the Map picture.
+# The environment variables the CLI reads the passwords from.
+DEMO_PASSWORD_VARIABLE = "READYYET_DEMO_PASSWORD"
+REVIEWER_PASSWORD_VARIABLE = "READYYET_REVIEWER_PASSWORD"
+
+
+@dataclass(frozen=True)
+class DemoVendor:
+    display_name: str
+    login: str
+    # Map pin position, as fractions of the Map picture.
+    pin_x: float
+    pin_y: float
+    # The environment variable that sets this Vendor's password.
+    password_variable: str = DEMO_PASSWORD_VARIABLE
+
+
 DEMO_VENDORS = [
-    ("阿婆蚵仔煎", "oyster", 0.20, 0.30),
-    ("夜市雞排", "chicken", 0.45, 0.30),
-    ("古早味豆花", "douhua", 0.70, 0.30),
-    ("炭烤香腸", "sausage", 0.30, 0.70),
-    ("珍珠奶茶", "bubbletea", 0.65, 0.70),
+    DemoVendor("阿婆蚵仔煎", "oyster", 0.20, 0.30),
+    DemoVendor("夜市雞排", "chicken", 0.45, 0.30),
+    DemoVendor("古早味豆花", "douhua", 0.70, 0.30),
+    DemoVendor("炭烤香腸", "sausage", 0.30, 0.70),
+    DemoVendor("珍珠奶茶", "bubbletea", 0.65, 0.70),
 ]
 
-REVIEWER_VENDOR = ("評審試用攤", "reviewer", 0.85, 0.70)
+REVIEWER_VENDOR = DemoVendor(
+    "評審試用攤", "reviewer", 0.85, 0.70, password_variable=REVIEWER_PASSWORD_VARIABLE
+)
 
 
 @dataclass(frozen=True)
@@ -40,6 +57,10 @@ class SeededVendor:
     display_name: str
     login: str
     password: str
+    # Where the password came from: the variable named here if configured,
+    # otherwise it was generated.
+    password_variable: str
+    password_configured: bool
 
 
 @dataclass(frozen=True)
@@ -64,20 +85,30 @@ async def seed_demo(
     store = Store(db)
     await store.reset_schema()
     market_id = await store.add_market(**DEMO_MARKET)
+    configured = {DEMO_PASSWORD_VARIABLE: password, REVIEWER_PASSWORD_VARIABLE: reviewer_password}
+    kwargs = {"iterations": iterations} if iterations else {}
     vendors = []
-    for display_name, login, pin_x, pin_y in [*DEMO_VENDORS, REVIEWER_VENDOR]:
-        given = reviewer_password if login == REVIEWER_VENDOR[1] else password
-        vendor_password = given or secrets.token_urlsafe(9)
-        kwargs = {"iterations": iterations} if iterations else {}
+    for vendor in [*DEMO_VENDORS, REVIEWER_VENDOR]:
+        configured_password = configured[vendor.password_variable]
+        vendor_password = configured_password or secrets.token_urlsafe(9)
         vendor_id = await store.add_vendor(
             market_id=market_id,
-            display_name=display_name,
-            login=login,
+            display_name=vendor.display_name,
+            login=vendor.login,
             password_hash=await hash_password(vendor_password, **kwargs),
-            pin_x=pin_x,
-            pin_y=pin_y,
+            pin_x=vendor.pin_x,
+            pin_y=vendor.pin_y,
         )
-        vendors.append(SeededVendor(vendor_id, display_name, login, vendor_password))
+        vendors.append(
+            SeededVendor(
+                vendor_id,
+                vendor.display_name,
+                vendor.login,
+                vendor_password,
+                password_variable=vendor.password_variable,
+                password_configured=bool(configured_password),
+            )
+        )
     return SeedResult(market_id=market_id, vendors=vendors)
 
 

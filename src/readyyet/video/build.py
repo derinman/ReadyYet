@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from readyyet.config import REPO_ROOT
+from readyyet.video.files import has_content
 
 CHARACTERS_PER_SECOND = 5
 EXTRA_SECONDS = 1.5
@@ -163,15 +164,21 @@ def plan(narration_dir: Path, scenes: tuple[Scene, ...] = SCENES) -> Timeline:
             scene_cues.append(Cue(start, end, line))
             start = end
         for i, shot in enumerate(scene.shots):
-            mine = [c for n, c in enumerate(scene_cues) if n * len(scene.shots) // len(scene_cues) == i]
-            shots.append(TimedShot(shot, mine[0].start, mine[-1].end))
+            shot_cues = [c for n, c in enumerate(scene_cues) if n * len(scene.shots) // len(scene_cues) == i]
+            shots.append(TimedShot(shot, shot_cues[0].start, shot_cues[-1].end))
         cues += scene_cues
         clock += total
     return Timeline(tuple(cues), tuple(shots), clock)
 
 
-def _has_file(path: Path) -> bool:
-    return path.is_file() and path.stat().st_size > 0
+def _shot_file(shot: Shot, stills_dir: Path, diagrams_dir: Path) -> tuple[Path, str] | None:
+    """The file a shot shows and the message if it is missing; None for a title card."""
+    if shot.still:
+        hint = "; run `uv run --group stills stills` first"
+        return stills_dir / shot.still, f"still {shot.still} is missing from {stills_dir}{hint}"
+    if shot.diagram:
+        return diagrams_dir / shot.diagram, f"diagram {shot.diagram} is missing from {diagrams_dir}"
+    return None
 
 
 def input_problems(
@@ -182,17 +189,11 @@ def input_problems(
     seen: set[Path] = set()
     for scene in scenes:
         for shot in scene.shots:
-            if shot.still and stills_dir / shot.still not in seen:
-                seen.add(stills_dir / shot.still)
-                if not _has_file(stills_dir / shot.still):
-                    found.append(
-                        f"still {shot.still} is missing from {stills_dir}; "
-                        "run `uv run --group stills stills` first"
-                    )
-            if shot.diagram and diagrams_dir / shot.diagram not in seen:
-                seen.add(diagrams_dir / shot.diagram)
-                if not _has_file(diagrams_dir / shot.diagram):
-                    found.append(f"diagram {shot.diagram} is missing from {diagrams_dir}")
+            file = _shot_file(shot, stills_dir, diagrams_dir)
+            if file and file[0] not in seen:
+                seen.add(file[0])
+                if not has_content(file[0]):
+                    found.append(file[1])
         path = narration_dir / scene.narration
         text = path.read_text(encoding="utf-8") if path.is_file() else ""
         lines = narration_lines(text)
