@@ -47,24 +47,39 @@ function expectInOrder(elements: HTMLElement[]) {
   }
 }
 
-test("the landing page runs jump bar, hero, video, 怎麼運作, 給誰用, then 評審導覽", () => {
+test("the landing page runs hero, video, 親自試用, the hero buttons, 怎麼運作, 給誰用, then 評審導覽", () => {
   renderApp("/");
   const heading = (name: string) => screen.getByRole("heading", { name });
   expectInOrder([
-    screen.getByRole("link", { name: "評審請由此 ↓" }),
     screen.getByRole("heading", { level: 1, name: "好了沒" }),
+    screen.getByText(/不必再守在攤位前/),
+    screen.getByRole("region", { name: "成果展示影片" }),
+    heading("親自試用"),
     screen.getByRole("link", { name: "試用攤商畫面" }),
     screen.getByRole("link", { name: "怎麼運作" }),
-    screen.getByRole("region", { name: "成果展示影片" }),
     heading("怎麼運作"),
     heading("給誰用"),
     heading("評審導覽"),
-    heading("親自試用"),
     heading("A 產品提案"),
     heading("B 程式碼與文件"),
     heading("C AI 使用與資安紀錄"),
     heading("D 成果展示"),
   ]);
+});
+
+test("親自試用 is its own top-level section, not part of 評審導覽", () => {
+  renderApp("/");
+  expect(screen.getByRole("heading", { level: 2, name: "親自試用" })).toBeTruthy();
+  const guide = screen.getByRole("heading", { level: 2, name: "評審導覽" }).closest("section")!;
+  expect(within(guide).queryByRole("heading", { name: "親自試用" })).toBeNull();
+});
+
+test("there is no 評審請由此 jump bar, but #reviewer-guide still lands on 評審導覽", () => {
+  renderApp("/");
+  expect(screen.queryByRole("link", { name: /評審請由此/ })).toBeNull();
+  const guide = document.getElementById("reviewer-guide");
+  expect(guide).toBeTruthy();
+  expect(within(guide!).getByRole("heading", { level: 2, name: "評審導覽" })).toBeTruthy();
 });
 
 // The section an in-page link like "#reviewer-guide" scrolls to.
@@ -76,12 +91,11 @@ function linkTarget(link: HTMLElement): HTMLElement {
   return target!;
 }
 
-test("the 評審請由此 jump bar scrolls to the 評審導覽 section", () => {
+test("評審導覽 points back up to 親自試用", () => {
   renderApp("/");
-  const target = linkTarget(screen.getByRole("link", { name: "評審請由此 ↓" }));
-  expect(
-    within(target).getByRole("heading", { level: 2, name: "評審導覽" }),
-  ).toBeTruthy();
+  expect(linkTarget(screen.getByRole("link", { name: "親自試用在頁面上方 ↑" }))).toBe(
+    screen.getByRole("region", { name: "親自試用" }),
+  );
 });
 
 test("the hero's 試用攤商畫面 opens the Vendor screen and 怎麼運作 scrolls to its section", () => {

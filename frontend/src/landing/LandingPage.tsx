@@ -6,8 +6,11 @@ import AssumptionBadge from "./AssumptionBadge";
 import MarkdownDocument from "./MarkdownDocument";
 
 // The page at "/": a product page for Organizers and Vendors first, then
-// 評審導覽 for reviewers, with deliverables A–D. Section order is settled
-// (RY_22); headings and button labels stay Chinese, body text may use Latin.
+// 評審導覽 for reviewers, with deliverables A–D. The hero runs intro, demo
+// video, then 親自試用 (the reviewer's try-it steps) right above the
+// 試用攤商畫面 button; there is no jump bar, but #reviewer-guide still lands on
+// 評審導覽 for links from outside. Headings and button labels stay Chinese,
+// body text may use Latin (RY_22).
 
 // Each step's screenshot is the top of a still from the real app
 // (`uv run --group stills stills`), downscaled to 360 px wide (RY_28).
@@ -77,17 +80,12 @@ function Section({ id, title, children }: { id?: string; title: string; children
 }
 
 /** One part of 評審導覽, headed by the deliverable letter, then its Chinese name. */
-function GuidePart({ letter, title, children }: { letter?: string; title: string; children: ReactNode }) {
+function GuidePart({ letter, title, children }: { letter: string; title: string; children: ReactNode }) {
   const headingId = useId();
   return (
     <section aria-labelledby={headingId}>
       <h3 id={headingId} className="mt-12 mb-4 text-lg font-bold">
-        {letter && (
-          <>
-            <span className="text-amber-400">{letter}</span>{" "}
-          </>
-        )}
-        {title}
+        <span className="text-amber-400">{letter}</span> {title}
       </h3>
       {children}
     </section>
@@ -123,16 +121,29 @@ function DemoVideo() {
   );
 }
 
+/** The reviewer's try-it steps, right above the 試用攤商畫面 button. */
+function TrySection() {
+  const headingId = useId();
+  return (
+    <section id="try" aria-labelledby={headingId} className="mx-auto max-w-3xl scroll-mt-4 px-6 pt-10 pb-8">
+      <h2 id={headingId} className="mb-4 text-xl font-bold">
+        親自試用
+      </h2>
+      <ol className="list-decimal space-y-2 pl-6">
+        {TRY_STEPS.map((step) => (
+          <li key={step}>{step}</li>
+        ))}
+      </ol>
+      <p className="mt-3 text-sm text-neutral-400">
+        同一個網路連續輸錯 5 次密碼，最多要等 10 分鐘才能再登入；如果同事剛好打錯，稍等一下再試就好。
+      </p>
+    </section>
+  );
+}
+
 export default function LandingPage() {
   return (
     <main className="min-h-dvh bg-neutral-950 text-neutral-100">
-      <a
-        href="#reviewer-guide"
-        className="block bg-amber-400 px-4 py-2 text-center text-sm font-semibold text-black"
-      >
-        評審請由此 ↓
-      </a>
-
       <header className="mx-auto max-w-3xl px-6 pt-12 pb-8">
         <Wordmark size="large" />
         <p className="mt-6 text-2xl leading-snug font-bold sm:text-3xl">
@@ -141,7 +152,16 @@ export default function LandingPage() {
         <p className="mt-4 leading-relaxed text-neutral-300">
           在市集裡，不必再守在攤位前、一直探頭問「好了沒」。攤商按一下「＋」就發出號碼牌，顧客用手機相機一掃就認領，不用下載 App；餐點好了，手機會震動提醒。
         </p>
-        <div className="mt-8 flex flex-wrap gap-3">
+      </header>
+
+      <section id="video" aria-label="成果展示影片" className="mx-auto max-w-3xl scroll-mt-4 px-6">
+        <DemoVideo />
+      </section>
+
+      <TrySection />
+
+      <div className="mx-auto max-w-3xl px-6">
+        <div className="flex flex-wrap gap-3">
           <a href="/vendor" className="rounded-lg bg-amber-400 px-5 py-3 font-semibold text-black">
             試用攤商畫面
           </a>
@@ -149,11 +169,7 @@ export default function LandingPage() {
             怎麼運作
           </a>
         </div>
-      </header>
-
-      <section id="video" aria-label="成果展示影片" className="mx-auto max-w-3xl scroll-mt-4 px-6">
-        <DemoVideo />
-      </section>
+      </div>
 
       <Section id="how" title="怎麼運作">
         <Diagram {...FLOW_DIAGRAM} />
@@ -194,18 +210,12 @@ export default function LandingPage() {
       <section id="reviewer-guide" className="scroll-mt-4 border-t-4 border-amber-400 bg-neutral-900/40">
         <div className="mx-auto max-w-3xl px-6 py-12">
           <h2 className="text-2xl font-bold">評審導覽</h2>
-          <p className="mt-2 text-neutral-400">以下依繳交項目 A 到 D 排列。建議先花一分鐘親自試用。</p>
-
-          <GuidePart title="親自試用">
-            <ol className="list-decimal space-y-2 pl-6">
-              {TRY_STEPS.map((step) => (
-                <li key={step}>{step}</li>
-              ))}
-            </ol>
-            <p className="mt-3 text-sm text-neutral-400">
-              同一個網路連續輸錯 5 次密碼，最多要等 10 分鐘才能再登入；如果同事剛好打錯，稍等一下再試就好。
-            </p>
-          </GuidePart>
+          <p className="mt-2 text-neutral-400">
+            以下依繳交項目 A 到 D 排列。還沒試用的話，
+            <a href="#try" className="underline">
+              親自試用在頁面上方 ↑
+            </a>
+          </p>
 
           <GuidePart letter="A" title="產品提案">
             <MarkdownDocument source={proposal} />
