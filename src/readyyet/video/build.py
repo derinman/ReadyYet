@@ -27,7 +27,16 @@ from pathlib import Path
 from readyyet.config import REPO_ROOT
 from readyyet.video.files import has_content
 from readyyet.video.music import MusicMissing, music_mix, music_track
-from readyyet.video.voice import RATE, VOICE, VoiceFailed, audio_seconds, line_audio
+from readyyet.video.voice import (
+    RATE,
+    SAMPLE_SECONDS,
+    SAMPLE_VOICES,
+    SAMPLES_DIR,
+    VOICE,
+    VoiceFailed,
+    audio_seconds,
+    line_audio,
+)
 
 class BuildFailed(Exception):
     pass
@@ -353,6 +362,31 @@ def _build(stills_dir: Path) -> None:
     print(f"Copied to {PUBLIC_COPY}")
 
 
+def samples_main() -> None:
+    """`uv run --group stills voice-samples`: save SAMPLE_SECONDS of the first
+    narration lines in each candidate voice to SAMPLES_DIR, for the author to
+    pick from by ear."""
+    if not shutil.which("ffmpeg"):
+        print("FAILED: `ffmpeg` is not on PATH", file=sys.stderr)
+        raise SystemExit(1)
+    first = NARRATION_DIR / SCENES[0].narration
+    text = "".join(narration_lines(first.read_text(encoding="utf-8"))[:3])
+    SAMPLES_DIR.mkdir(parents=True, exist_ok=True)
+    try:
+        for name, voice in SAMPLE_VOICES.items():
+            target = SAMPLES_DIR / f"{name}-{voice}.mp3"
+            _run(
+                ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(line_audio(text, voice)),
+                 "-t", str(SAMPLE_SECONDS), "-c:a", "libmp3lame", "-q:a", "2", str(target)],
+                f"ffmpeg could not cut the {name} sample",
+            )  # fmt: skip
+            print(f"{target}: {audio_seconds(target):.1f} s")
+    except (VoiceFailed, BuildFailed) as failure:
+        print(f"FAILED: {failure}", file=sys.stderr)
+        raise SystemExit(1) from None
+    print(f"\nAll {len(SAMPLE_VOICES)} samples read: {text}")
+
+
 def _voice_files(narration_dir: Path) -> dict[str, Path]:
     """Every narration line's audio, by its text. Stops at the first line that
     cannot be synthesized; never falls back to silence."""
@@ -371,6 +405,15 @@ def _voice_files(narration_dir: Path) -> dict[str, Path]:
 AUDIO_RATE = 48000
 
 
+def _run(command: list[str], failure: str, cwd: Path | None = None) -> str:
+    """Run ffmpeg or ffprobe and return its stdout and stderr; if it fails,
+    stop the build with `failure` and the end of its error output."""
+    result = subprocess.run(command, cwd=cwd, capture_output=True, text=True)
+    if result.returncode != 0:
+        raise BuildFailed(f"{failure}:\n{result.stderr[-2000:]}")
+    return result.stdout + result.stderr
+
+
 def _voice_track(timeline: Timeline, voice_files: dict[str, Path], work: Path) -> None:
     """voice.wav: each cue's line, starting with its cue and padded with silence
     to the cue's end, so the voice and the subtitles stay together."""
@@ -383,29 +426,26 @@ def _voice_track(timeline: Timeline, voice_files: dict[str, Path], work: Path) -
             "-af", f"apad=whole_dur={length:.4f},atrim=end={length:.4f}",
             "-ar", str(AUDIO_RATE), "-ac", "1", "-c:a", "pcm_s16le", str(segment),
         ]  # fmt: skip
-        result = subprocess.run(command, capture_output=True, text=True)
-        if result.returncode != 0:
-            raise BuildFailed(f"ffmpeg could not prepare the line 「{cue.text}」:\n{result.stderr[-2000:]}")
+        _run(command, f"ffmpeg could not prepare the line 「{cue.text}」")
         segments.append(f"file '{segment}'")
     (work / "voice.txt").write_text("\n".join(segments) + "\n", encoding="utf-8")
-    result = subprocess.run(
+    _run(
         ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-f", "concat", "-safe", "0",
          "-i", "voice.txt", "-c:a", "pcm_s16le", "voice.wav"],
-        cwd=work, capture_output=True, text=True,
+        "ffmpeg could not join the voice track", cwd=work,
     )  # fmt: skip
-    if result.returncode != 0:
-        raise BuildFailed(f"ffmpeg could not join the voice track:\n{result.stderr[-2000:]}")
 
 
 def _loudness(audio: Path) -> float:
     """The integrated loudness of an audio file in LUFS, from ffmpeg's ebur128 filter."""
-    result = subprocess.run(
+    failure = f"ffmpeg could not measure the loudness of {audio}"
+    output = _run(
         ["ffmpeg", "-hide_banner", "-nostats", "-i", str(audio), "-af", "ebur128=framelog=quiet", "-f", "null", "-"],
-        capture_output=True, text=True,
+        failure,
     )  # fmt: skip
-    found = re.findall(r"^\s*I:\s*(-?\d+(?:\.\d+)?) LUFS", result.stderr, re.MULTILINE)
-    if result.returncode != 0 or not found:
-        raise BuildFailed(f"ffmpeg could not measure the loudness of {audio}:\n{result.stderr[-2000:]}")
+    found = re.findall(r"^\s*I:\s*(-?\d+(?:\.\d+)?) LUFS", output, re.MULTILINE)
+    if not found:
+        raise BuildFailed(f"{failure}:\n{output[-2000:]}")
     return float(found[-1])
 
 
@@ -430,9 +470,7 @@ def _mix_music(track: Path, seconds: float, work: Path) -> None:
         "-filter_complex", f"[0:a]{stereo}[voice];{music};[voice][music]amix=inputs=2:duration=first:normalize=0",
         "-c:a", "pcm_s16le", "audio.wav",
     ]  # fmt: skip
-    result = subprocess.run(command, cwd=work, capture_output=True, text=True)
-    if result.returncode != 0:
-        raise BuildFailed(f"ffmpeg could not mix the music under the voice:\n{result.stderr[-2000:]}")
+    _run(command, "ffmpeg could not mix the music under the voice", cwd=work)
 
 
 def _render_frames(timeline: Timeline, stills_dir: Path, work: Path, font: str) -> list[Path]:
@@ -564,22 +602,18 @@ def _encode(work: Path, seconds: float) -> None:
         "-profile:v", "high", "-movflags", "+faststart",
         str(OUTPUT),
     ]  # fmt: skip
-    result = subprocess.run(command, cwd=work, capture_output=True, text=True)
-    if result.returncode != 0:
-        raise BuildFailed(f"ffmpeg failed:\n{result.stderr[-2000:]}")
+    _run(command, "ffmpeg failed", cwd=work)
 
 
 def _probe(video: Path) -> tuple[float, int]:
     """The video's length in seconds, and how many audio streams it has."""
-    result = subprocess.run(
+    output = _run(
         ["ffprobe", "-v", "error", "-show_entries", "format=duration:stream=codec_type",
          "-of", "default=noprint_wrappers=1", str(video)],
-        capture_output=True, text=True,
+        f"ffprobe could not read {video}",
     )  # fmt: skip
-    if result.returncode != 0:
-        raise BuildFailed(f"ffprobe could not read {video}:\n{result.stderr[-2000:]}")
-    values = dict(line.split("=", 1) for line in result.stdout.splitlines() if line.startswith("duration="))
-    audio_tracks = result.stdout.splitlines().count("codec_type=audio")
+    values = dict(line.split("=", 1) for line in output.splitlines() if line.startswith("duration="))
+    audio_tracks = output.splitlines().count("codec_type=audio")
     return float(values["duration"]), audio_tracks
 
 
