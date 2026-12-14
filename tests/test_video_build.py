@@ -327,6 +327,33 @@ def test_a_longer_duration_header_stretches_the_voiced_cues_in_proportion(tmp_pa
     ]
 
 
+def test_in_a_mixed_build_a_scene_with_no_voice_falls_back_to_reading_speed(tmp_path: Path):
+    (tmp_path / "a.txt").write_text("一二三四五\n", encoding="utf-8")
+    (tmp_path / "b.txt").write_text("一二三\n四五六七八九\n", encoding="utf-8")
+
+    # Only scene a has a voice; scene b has none of its lines in it.
+    timeline = plan(tmp_path, TWO_SCENES, {"一二三四五": 2.0})
+
+    # a: 2.0 + 0.3. b: 9 characters / 5 + 1.5 = 3.3 s, shared 3 : 6.
+    assert [(c.start, c.end, c.text) for c in timeline.cues] == [
+        (pytest.approx(0), pytest.approx(2.3), "一二三四五"),
+        (pytest.approx(2.3), pytest.approx(3.4), "一二三"),
+        (pytest.approx(3.4), pytest.approx(5.6), "四五六七八九"),
+    ]
+    assert timeline.seconds == pytest.approx(5.6)
+
+
+def test_a_scene_with_only_some_lines_voiced_stops_the_build_naming_the_line(tmp_path: Path):
+    scenes = (Scene("a.txt", (Shot(card="開場"),)),)
+    (tmp_path / "a.txt").write_text("一二三\n四五六", encoding="utf-8")
+
+    with pytest.raises(BuildFailed) as failure:
+        plan(tmp_path, scenes, {"一二三": 2.0})
+
+    assert "a.txt" in str(failure.value)
+    assert "四五六" in str(failure.value)
+
+
 def test_the_voice_cache_key_changes_with_the_text_the_voice_or_the_speed():
     key = voice_cache_key("餐好了，手機會叫你。", "zh-TW-HsiaoChenNeural", "+10%")
 

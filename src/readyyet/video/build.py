@@ -161,17 +161,25 @@ def plan(
 ) -> Timeline:
     """When each subtitle cue and each shot starts and ends.
 
-    With `voice` (each line's audio length in seconds, by its text), a cue
-    lasts its audio plus PAUSE_SECONDS. Without it, a scene lasts as long as
-    `scene_seconds` says and its cues share that in proportion to their length.
-    Either way a scene's shots take its cues in order, as evenly as they divide."""
+    `voice` holds each line's audio length in seconds, by its text. In a scene
+    whose lines are all in it, a cue lasts its audio plus PAUSE_SECONDS. A scene
+    with none of its lines in it (or every scene, without `voice`) lasts as long
+    as `scene_seconds` says, and its cues share that in proportion to their
+    length. A scene with only some of its lines voiced stops the build. Either
+    way a scene's shots take its cues in order, as evenly as they divide."""
+    voice = voice or {}
     cues: list[Cue] = []
     shots: list[TimedShot] = []
     clock = 0.0
     for scene in scenes:
         text = (narration_dir / scene.narration).read_text(encoding="utf-8")
         lines = narration_lines(text)
-        if voice is None:
+        unvoiced = [line for line in lines if line not in voice]
+        if unvoiced and len(unvoiced) < len(lines):
+            raise BuildFailed(
+                f"narration {narration_dir / scene.narration} has no voice for the line 「{unvoiced[0]}」"
+            )
+        if unvoiced:
             weights = [float(len("".join(line.split()))) for line in lines]
             total = scene_seconds("".join(lines), narration_seconds(text))
         else:
