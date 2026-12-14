@@ -62,10 +62,11 @@ test("C AI 使用與資安紀錄 shows the security table: 風險, 防護措施,
     .slice(1)
     .map((row) => within(row).getAllByRole("cell")[0].textContent ?? "");
   expect(risks).toHaveLength(4);
+  // Each risk may use the glossary's English term or its Chinese word.
   for (const [risk, words] of [
-    [risks[0], /Board/],
-    [risks[1], /Claim/],
-    [risks[2], /Vendor.*Ticket/],
+    [risks[0], /Board|我的號碼牌/],
+    [risks[1], /Claim|認領/],
+    [risks[2], /(Vendor|攤商).*(Ticket|號碼牌)/],
     [risks[3], /密碼/],
   ] as const) {
     expect(risk).toMatch(words);
