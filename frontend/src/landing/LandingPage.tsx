@@ -12,6 +12,17 @@ const HOW_STEPS = [
   { title: "餐好了，手機叫你", body: "攤商按「可取餐」，顧客的手機立刻震動、響提示音。" },
 ];
 
+// The shared diagrams in public/diagrams/, also used by the video build (RY_22).
+const FLOW_DIAGRAM = {
+  src: "/diagrams/core-flow.svg",
+  alt: "號碼牌流程圖：攤商按「＋」發號碼牌，畫面出現一次性 QR code；顧客用手機相機掃描認領，號碼牌出現在「我的號碼牌」；攤商按「可取餐」，顧客的手機震動、響提示音。",
+};
+
+const SECURITY_DIAGRAM = {
+  src: "/diagrams/security.svg",
+  alt: "四項資安風險與保護方式：偷看別人的「我的號碼牌」，靠只認手機裡的隨機憑證擋下；認領不屬於自己的號碼牌，靠 QR code 隨機、只能認領一次、亂猜限次數；攤商動到別攤的號碼牌，靠必須登入且只能動自己的號碼牌；猜攤商的密碼，靠同一網路錯 5 次就暫時鎖住。",
+};
+
 const AUDIENCES = [
   { who: "主辦單位", body: "攤位前不再擠成一團，動線順了，客人逛得久，整場市集的口碑也跟著好。" },
   { who: "攤商", body: "不用添購新設備，一支手機或平板就能發號碼牌；現金、LINE Pay 照收，收錢方式不必改。" },
@@ -64,6 +75,10 @@ function Placeholder({ children, className = "" }: { children: ReactNode; classN
   );
 }
 
+function Diagram({ src, alt }: { src: string; alt: string }) {
+  return <img src={src} alt={alt} width={1600} height={900} className="h-auto w-full rounded-lg" />;
+}
+
 export default function LandingPage() {
   return (
     <main className="min-h-dvh bg-neutral-950 text-neutral-100">
@@ -97,7 +112,8 @@ export default function LandingPage() {
       </section>
 
       <Section id="how" title="怎麼運作">
-        <ol className="grid gap-4 sm:grid-cols-3">
+        <Diagram {...FLOW_DIAGRAM} />
+        <ol className="mt-6 grid gap-4 sm:grid-cols-3">
           {HOW_STEPS.map((step, i) => (
             <li key={step.title} className="rounded-lg border border-neutral-800 p-4">
               <div className="text-3xl font-bold text-amber-400">{i + 1}</div>
@@ -154,6 +170,7 @@ export default function LandingPage() {
           </ul>
 
           <GuideHeading letter="C">AI 使用與資安紀錄</GuideHeading>
+          <Diagram {...SECURITY_DIAGRAM} />
 
           <GuideHeading letter="D">成果展示</GuideHeading>
           <p>

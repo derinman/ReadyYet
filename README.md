@@ -57,7 +57,7 @@ Seeded ./readyyet.db: Market 1, 6 Vendors
 
 `uv run pytest`（2026-12-14 在本機執行）：**123 passed**，約 17 秒。
 
-`npm test`（在 `frontend/`，2026-12-14 在本機執行）：**32 passed**，不到 1 秒（Vitest + jsdom）。
+`npm test`（在 `frontend/`，2026-12-14 在本機執行）：**41 passed**，不到 1 秒（Vitest + jsdom）。
 
 測試有兩個接縫。後端是 HTTP API：pytest 對 FastAPI app 送真正的 HTTP 請求，每個測試用一個新的、已 seed 的 SQLite，只檢查用戶端看得到的東西（狀態碼、回應內容、cookie），不查資料表、不呼叫內部函式。測試檔在 `tests/`，涵蓋：完整流程、號碼分配（從 1 開始、999 之後回到 1、跳過還在用的號碼、05:00 換日、00:30 仍算前一個 Market day、同時發號不重複、999 個號碼都在用時回 409）、所有不允許的狀態轉換回 409 且 Ticket 不變、四項安全風險（見下方）、Claim 次數限制、登入次數限制、錯誤格式與 422、log 不含祕密、Swagger 與 OpenAPI，以及「評審試用攤」（本機 seed 與 D1 seed 各跑一次：用設定的或印出的密碼登入、發號並走完流程、Map 上有它的 pin、動別人的 Ticket 回 403、密碼不出現在 log）。
 
@@ -339,6 +339,7 @@ src/readyyet/
   passwords.py   PBKDF2-SHA256 密碼雜湊
 src/worker.py    Cloudflare Worker 進入點（wrangler.jsonc 的 main）
 frontend/        React + TypeScript + Vite + Tailwind CSS
+  public/diagrams/  共用的 SVG 圖：core-flow.svg（號碼牌流程）、security.svg（四項安全風險），首頁與展示影片都用這兩張
 tests/           pytest：對 app 送 HTTP 請求，每個測試一個新的、已 seed 的 SQLite
 ```
 
