@@ -229,6 +229,16 @@ def output_problems(size_bytes: int, seconds: float, has_audio: bool) -> list[st
     return found
 
 
+# Either Traditional Chinese Noto family works; the first one installed is used.
+FONTS = ("Noto Sans CJK TC", "Noto Sans TC")
+
+
+def choose_font(fc_list_families: str) -> str | None:
+    """The first of FONTS that `fc-list : family` lists, or None."""
+    installed = {name.strip() for line in fc_list_families.splitlines() for name in line.split(",")}
+    return next((font for font in FONTS if font in installed), None)
+
+
 # --- Rendering: Chromium for the frames, ffmpeg for the video. ---------------
 
 STILLS_DIR = REPO_ROOT / "stills"
@@ -239,7 +249,6 @@ OUTPUT = REPO_ROOT / "video" / "build" / "readyyet-demo.mp4"
 PUBLIC_COPY = REPO_ROOT / "frontend" / "public" / "video" / "readyyet-demo.mp4"
 LOGO = REPO_ROOT / "frontend" / "public" / "logo.svg"
 
-FONT = "Noto Sans CJK TC"
 WIDTH, HEIGHT = 1920, 1080
 FPS = 30
 # Subtitle lines longer than this are split in two near the middle.
@@ -263,21 +272,24 @@ def _build(stills_dir: Path) -> None:
     for tool in ("ffmpeg", "ffprobe", "fc-list"):
         if not shutil.which(tool):
             raise BuildFailed(f"`{tool}` is not on PATH; install ffmpeg and fontconfig")
-    fonts = subprocess.run(["fc-list", f":family={FONT}"], capture_output=True, text=True).stdout
-    if not fonts.strip():
-        raise BuildFailed(f"the font {FONT} is not installed (e.g. `apt install fonts-noto-cjk`)")
+    families = subprocess.run(["fc-list", ":", "family"], capture_output=True, text=True).stdout
+    font = choose_font(families)
+    if font is None:
+        raise BuildFailed(
+            f"neither {' nor '.join(FONTS)} is installed (e.g. `apt install fonts-noto-cjk`)"
+        )
     problems = input_problems(stills_dir, DIAGRAMS_DIR, NARRATION_DIR)
     if problems:
         raise BuildFailed("inputs are missing:\n  " + "\n  ".join(problems))
 
     timeline = plan(NARRATION_DIR)
-    print(f"{len(SCENES)} scenes, {len(timeline.cues)} subtitles, {timeline.seconds:.1f} s")
+    print(f"{len(SCENES)} scenes, {len(timeline.cues)} subtitles, {timeline.seconds:.1f} s, font {font}")
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="readyyet-video-") as tmp:
         work = Path(tmp)
         print("Rendering the frames in Chromium…")
-        frames = _render_frames(timeline, stills_dir, work)
-        (work / "subtitles.ass").write_text(_ass(timeline), encoding="utf-8")
+        frames = _render_frames(timeline, stills_dir, work, font)
+        (work / "subtitles.ass").write_text(_ass(timeline, font), encoding="utf-8")
         _write_concat_list(timeline, frames, work / "frames.txt")
         print("Encoding with ffmpeg…")
         _encode(work, timeline.seconds)
@@ -293,7 +305,7 @@ def _build(stills_dir: Path) -> None:
     print(f"Copied to {PUBLIC_COPY}")
 
 
-def _render_frames(timeline: Timeline, stills_dir: Path, work: Path) -> list[Path]:
+def _render_frames(timeline: Timeline, stills_dir: Path, work: Path, font: str) -> list[Path]:
     """One 1920×1080 PNG per shot, in timeline order."""
     from playwright.sync_api import sync_playwright
 
@@ -303,7 +315,7 @@ def _render_frames(timeline: Timeline, stills_dir: Path, work: Path) -> list[Pat
         page = browser.new_page(viewport={"width": WIDTH, "height": HEIGHT})
         for n, timed in enumerate(timeline.shots, start=1):
             frame = work / f"frame-{n:02d}.png"
-            (work / "frame.html").write_text(_frame_html(timed.shot, stills_dir), encoding="utf-8")
+            (work / "frame.html").write_text(_frame_html(timed.shot, stills_dir, font), encoding="utf-8")
             page.goto((work / "frame.html").as_uri())
             page.wait_for_load_state("load")
             page.evaluate("document.fonts.ready")
@@ -313,10 +325,10 @@ def _render_frames(timeline: Timeline, stills_dir: Path, work: Path) -> list[Pat
     return frames
 
 
-_FRAME_CSS = f"""
+_FRAME_CSS = """
 * {{ margin: 0; box-sizing: border-box; }}
-html, body {{ width: {WIDTH}px; height: {HEIGHT}px; background: #0a0a0a; color: #f5f5f5;
-  font-family: "{FONT}", sans-serif; overflow: hidden; }}
+html, body {{ width: {width}px; height: {height}px; background: #0a0a0a; color: #f5f5f5;
+  font-family: "{font}", sans-serif; overflow: hidden; }}
 .mark {{ position: absolute; top: 40px; left: 56px; display: flex; align-items: center; gap: 14px;
   font-size: 36px; font-weight: 700; }}
 .mark img {{ width: 48px; height: 48px; }}
@@ -331,7 +343,7 @@ html, body {{ width: {WIDTH}px; height: {HEIGHT}px; background: #0a0a0a; color: 
 """
 
 
-def _frame_html(shot: Shot, stills_dir: Path) -> str:
+def _frame_html(shot: Shot, stills_dir: Path, font: str) -> str:
     def uri(path: Path) -> str:
         return html.escape(path.resolve().as_uri())
 
@@ -343,7 +355,8 @@ def _frame_html(shot: Shot, stills_dir: Path) -> str:
         body = f'<div class="stage"><img class="diagram" src="{uri(DIAGRAMS_DIR / shot.diagram)}"></div>'
     else:
         body = f'{mark}<div class="stage"><div class="card">{html.escape(shot.card or "")}</div></div>'
-    return f'<!DOCTYPE html><html lang="zh-Hant-TW"><meta charset="utf-8"><style>{_FRAME_CSS}</style><body>{body}</body></html>'
+    css = _FRAME_CSS.format(width=WIDTH, height=HEIGHT, font=font)
+    return f'<!DOCTYPE html><html lang="zh-Hant-TW"><meta charset="utf-8"><style>{css}</style><body>{body}</body></html>'
 
 
 _BREAK_AFTER = "，、。：；？！」"
@@ -377,8 +390,8 @@ def _ass_time(seconds: float) -> str:
     return f"{h}:{m:02d}:{s:02d}.{cs:02d}"
 
 
-def _ass(timeline: Timeline) -> str:
-    """The subtitles as an ASS file: white Noto Sans CJK TC, outlined, at the bottom."""
+def _ass(timeline: Timeline, font: str) -> str:
+    """The subtitles as an ASS file: white, in `font`, outlined, at the bottom."""
     header = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {WIDTH}
@@ -388,7 +401,7 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Default,{FONT},54,&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,3,0,2,80,80,36,1
+Style: Default,{font},54,&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,3,0,2,80,80,36,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text

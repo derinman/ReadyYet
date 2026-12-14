@@ -9,6 +9,7 @@ import pytest
 
 from readyyet.video.build import (
     SCENES,
+    choose_font,
     Scene,
     Shot,
     input_problems,
@@ -257,3 +258,19 @@ def test_an_audio_track_fails_because_the_video_is_silent():
 
 def test_every_problem_is_reported_at_once():
     assert len(output_problems(size_bytes=30 * MIB, seconds=400, has_audio=True)) == 3
+
+
+FC_LIST_CJK = "Noto Sans CJK TC,Noto Sans CJK TC Medium\nNoto Sans Mono CJK TC\nDejaVu Sans\n"
+FC_LIST_TC = "DejaVu Sans\nNoto Sans TC,Noto Sans TC Thin\n"
+
+
+def test_the_build_uses_noto_sans_cjk_tc_when_it_is_installed():
+    assert choose_font(FC_LIST_CJK) == "Noto Sans CJK TC"
+
+
+def test_the_build_also_accepts_noto_sans_tc():
+    assert choose_font(FC_LIST_TC) == "Noto Sans TC"
+
+
+def test_no_traditional_chinese_noto_font_means_no_font():
+    assert choose_font("DejaVu Sans\nNoto Sans Mono CJK TC\n") is None
