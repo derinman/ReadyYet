@@ -1,4 +1,6 @@
+import { useEffect, useState } from "react";
 import Wordmark from "./Wordmark";
+import LandingPrototype from "./prototype/LandingPrototype";
 import BoardPage from "./board/BoardPage";
 import ClaimPage from "./board/ClaimPage";
 import VendorScreen from "./vendor/VendorScreen";
@@ -13,7 +15,20 @@ export default function App() {
   if (claim) return <ClaimPage code={claim[1]} />;
   const board = path.match(/^\/board\/(\d+)$/);
   if (board) return <BoardPage marketId={Number(board[1])} />;
+  if (import.meta.env.DEV && new URLSearchParams(window.location.search).has("variant")) return <LandingPrototypeRoute />;
   return <Home />;
+}
+
+// PROTOTYPE, throw away: dev-only landing page variants on "/?variant=A".
+function LandingPrototypeRoute() {
+  const read = () => new URLSearchParams(window.location.search).get("variant") ?? "A";
+  const [variant, setVariant] = useState(read);
+  useEffect(() => {
+    const on = () => setVariant(read());
+    window.addEventListener("prototype-variant", on);
+    return () => window.removeEventListener("prototype-variant", on);
+  }, []);
+  return <LandingPrototype variant={variant} />;
 }
 
 function Home() {
