@@ -1,6 +1,6 @@
-import Wordmark from "./Wordmark";
 import BoardPage from "./board/BoardPage";
 import ClaimPage from "./board/ClaimPage";
+import LandingPage from "./landing/LandingPage";
 import VendorScreen from "./vendor/VendorScreen";
 
 // Routing by path, no router library: FastAPI serves index.html for every
@@ -13,21 +13,5 @@ export default function App() {
   if (claim) return <ClaimPage code={claim[1]} />;
   const board = path.match(/^\/board\/(\d+)$/);
   if (board) return <BoardPage marketId={Number(board[1])} />;
-  return <Home />;
-}
-
-function Home() {
-  return (
-    <main className="min-h-dvh bg-neutral-950 p-6 text-neutral-100">
-      <Wordmark size="large" />
-      <ul className="mt-4 space-y-2 text-neutral-300">
-        <li>
-          <a className="underline" href="/vendor">攤商畫面</a>
-        </li>
-        <li>
-          API 文件：<a className="underline" href="/docs">/docs</a>
-        </li>
-      </ul>
-    </main>
-  );
+  return <LandingPage />;
 }

@@ -1,0 +1,169 @@
+import type { ReactNode } from "react";
+import Wordmark from "../Wordmark";
+import AssumptionBadge from "./AssumptionBadge";
+
+// The page at "/": a product page for Organizers and Vendors first, then
+// 評審導覽 for reviewers, with deliverables A–D. Section order is settled
+// (RY_22); headings and button labels stay Chinese, body text may use Latin.
+
+const HOW_STEPS = [
+  { title: "攤商按「＋」發號碼牌", body: "畫面上馬上出現一張 QR code。" },
+  { title: "顧客用相機掃描認領", body: "不用下載 App，也不用註冊，手機上就有「我的號碼牌」。" },
+  { title: "餐好了，手機叫你", body: "攤商按「可取餐」，顧客的手機立刻震動、響提示音。" },
+];
+
+const AUDIENCES = [
+  { who: "主辦單位", body: "攤位前不再擠成一團，動線順了，客人逛得久，整場市集的口碑也跟著好。" },
+  { who: "攤商", body: "不用添購新設備，一支手機或平板就能發號碼牌；現金、LINE Pay 照收，收錢方式不必改。" },
+  { who: "顧客", body: "點完餐就去逛，不必守在攤位前；所有號碼牌集中在同一頁，還有地圖帶你走回攤位取餐。" },
+];
+
+const TRY_STEPS = [
+  "用電腦打開「攤商畫面」，以信中附上的評審帳號登入「評審試用攤」。",
+  "按「＋」發一張號碼牌，畫面會出現 QR code。",
+  "拿手機相機掃描 QR code 認領，手機會打開「我的號碼牌」。",
+  "回到電腦按「可取餐」，幾秒內手機就會震動並響起提示音。",
+];
+
+const LINKS = [
+  { label: "原始碼", href: "https://github.com/derinman/ReadyYet", note: "GitHub 上的完整程式碼，README 寫了怎麼在本機跑起來、怎麼跑測試。" },
+  { label: "工作看板", href: "https://trello.com/b/e0hdmEW3", note: "Trello 上從規格到實作的每張卡片。看板當初就用英文寫，是開發當下的原始紀錄，所以保留原樣。" },
+  { label: "API 文件", href: "/docs", note: "Swagger 互動文件，不開前端也能把號碼牌流程從頭跑一遍。" },
+];
+
+function Section({ id, title, children }: { id?: string; title: string; children: ReactNode }) {
+  return (
+    <section id={id} className="mx-auto max-w-3xl scroll-mt-4 px-6 py-12">
+      <h2 className="mb-6 text-xl font-bold">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+/** A 評審導覽 sub-heading: the deliverable letter, then its Chinese name. */
+function GuideHeading({ letter, children }: { letter?: string; children: ReactNode }) {
+  return (
+    <h3 className="mt-12 mb-4 text-lg font-bold">
+      {letter && (
+        <>
+          <span className="text-amber-400">{letter}</span>{" "}
+        </>
+      )}
+      {children}
+    </h3>
+  );
+}
+
+function Placeholder({ children, className = "" }: { children: ReactNode; className?: string }) {
+  return (
+    <div
+      className={`flex items-center justify-center rounded-lg border border-dashed border-neutral-700 bg-neutral-900 text-sm text-neutral-500 ${className}`}
+    >
+      {children}
+    </div>
+  );
+}
+
+export default function LandingPage() {
+  return (
+    <main className="min-h-dvh bg-neutral-950 text-neutral-100">
+      <a
+        href="#reviewer-guide"
+        className="block bg-amber-400 px-4 py-2 text-center text-sm font-semibold text-black"
+      >
+        評審請由此 ↓
+      </a>
+
+      <header className="mx-auto max-w-3xl px-6 pt-12 pb-8">
+        <Wordmark size="large" />
+        <p className="mt-6 text-2xl leading-snug font-bold sm:text-3xl">
+          餐好了，手機會叫你
+        </p>
+        <p className="mt-4 leading-relaxed text-neutral-300">
+          市集裡不必再守在攤位前、一直探頭問「好了沒」。攤商按一下就發出號碼牌，顧客用手機相機掃描，餐點做好手機就會提醒。
+        </p>
+        <div className="mt-8 flex flex-wrap gap-3">
+          <a href="/vendor" className="rounded-lg bg-amber-400 px-5 py-3 font-semibold text-black">
+            試用攤商畫面
+          </a>
+          <a href="#how" className="rounded-lg border border-neutral-700 px-5 py-3">
+            怎麼運作
+          </a>
+        </div>
+      </header>
+
+      <section id="video" aria-label="成果展示影片" className="mx-auto max-w-3xl scroll-mt-4 px-6">
+        <Placeholder className="aspect-video">展示影片製作中，完成後會放在這裡。</Placeholder>
+      </section>
+
+      <Section id="how" title="怎麼運作">
+        <ol className="grid gap-4 sm:grid-cols-3">
+          {HOW_STEPS.map((step, i) => (
+            <li key={step.title} className="rounded-lg border border-neutral-800 p-4">
+              <div className="text-3xl font-bold text-amber-400">{i + 1}</div>
+              <p className="mt-2 font-semibold">{step.title}</p>
+              <p className="mt-1 text-sm text-neutral-400">{step.body}</p>
+              <Placeholder className="mt-3 h-32">截圖準備中</Placeholder>
+            </li>
+          ))}
+        </ol>
+      </Section>
+
+      <Section title="給誰用">
+        <div className="grid gap-4 sm:grid-cols-3">
+          {AUDIENCES.map(({ who, body }) => (
+            <div key={who} className="rounded-lg border border-neutral-800 p-4">
+              <h3 className="font-semibold">{who}</h3>
+              <p className="mt-2 text-sm leading-relaxed text-neutral-400">{body}</p>
+            </div>
+          ))}
+        </div>
+        <p className="mt-6 text-sm text-neutral-300">
+          <AssumptionBadge />
+          由主辦單位按場次付費，攤商和顧客完全免費；實際價格要先跟幾位主辦單位談過才定得下來。
+        </p>
+      </Section>
+
+      <section id="reviewer-guide" className="scroll-mt-4 border-t-4 border-amber-400 bg-neutral-900/40">
+        <div className="mx-auto max-w-3xl px-6 py-12">
+          <h2 className="text-2xl font-bold">評審導覽</h2>
+          <p className="mt-2 text-neutral-400">以下依繳交項目 A 到 D 排列。建議先花一分鐘親自試用。</p>
+
+          <GuideHeading>親自試用</GuideHeading>
+          <ol className="list-decimal space-y-2 pl-6">
+            {TRY_STEPS.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ol>
+          <p className="mt-3 text-sm text-neutral-400">
+            同一個網路連續輸錯 5 次密碼，會被暫時鎖住一陣子；如果同事剛好打錯，稍等一下再試就好。
+          </p>
+
+          <GuideHeading letter="A">產品提案</GuideHeading>
+
+          <GuideHeading letter="B">程式碼與文件</GuideHeading>
+          <ul className="space-y-3">
+            {LINKS.map((link) => (
+              <li key={link.label}>
+                <a href={link.href} className="font-semibold underline">
+                  {link.label}
+                </a>
+                <span className="ml-2 text-sm text-neutral-400">{link.note}</span>
+              </li>
+            ))}
+          </ul>
+
+          <GuideHeading letter="C">AI 使用與資安紀錄</GuideHeading>
+
+          <GuideHeading letter="D">成果展示</GuideHeading>
+          <p>
+            影片就在頁面上方，
+            <a href="#video" className="underline">
+              回到影片 ↑
+            </a>
+          </p>
+        </div>
+      </section>
+    </main>
+  );
+}
