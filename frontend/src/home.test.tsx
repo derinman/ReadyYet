@@ -207,9 +207,8 @@ test("the landing page has no 〔…〕 placeholder left anywhere", () => {
   expect(everythingOnThePage()).not.toMatch(/[〔〕]/);
 });
 
-// The role line looks like 「應徵：後端工程師」 and goes only in the README.
-// Prose that mentions the track, as the AI record's 範圍 line does, is fine.
-test("the landing page has no 應徵 role line", () => {
+// 應徵 (the job track) goes only in the README, never on the site.
+test("the landing page never says 應徵", () => {
   renderApp("/");
-  expect(everythingOnThePage()).not.toMatch(/應徵\s*[：:]/);
+  expect(everythingOnThePage()).not.toMatch(/應徵/);
 });

@@ -9,13 +9,13 @@
 | 風險 | 防護措施 | 驗證方式 | 實際結果 |
 | --- | --- | --- | --- |
 | **1. 看到別的 Customer 的 Board** | Board 只認 httpOnly cookie 裡的隨機 token（至少 128 bits，資料庫只存雜湊），不認網址裡的 id。查不在自己 Board 上的 Ticket 一律回 404，存不存在都一樣，不透露任何資訊；沒有或偽造的 cookie 回 401。 | `tests/test_claims_and_board.py`：別的 Board 的 cookie 看不到這些 Ticket、不在 Board 上的 Ticket 一律 404、沒有 cookie 回 401、偽造的 cookie 回 401、cookie 只在自己的 Market 有效 | 全部通過。手動：第二支手機 Claim 另一張 Ticket 後，它的 Board 只有自己那張；查第一支手機的 Ticket 回 404 `ticket_not_found`，和查不存在的號碼回應一模一樣。 |
-| **2. Claim 不屬於自己的 Ticket** | Claim code 至少 128 bits 隨機、只存雜湊、只能用一次。Claim 是一個有條件的 UPDATE，兩個 Board 同時搶只有一個成功；別的 Board 再 Claim 回 409。同一個位址猜錯 10 次後，10 分鐘內一律回 429。 | `tests/test_claims_and_board.py`：已被別人 Claim 回 409、兩個 Board 同時搶只有一個成功等；`tests/test_claim_limit.py` 7 個測試，包括偽造 `CF-Connecting-IP` 也躲不過限制 | 全部通過。手動：另一支手機 Claim 同一個 code → 409 `already_claimed`；原手機再 Claim → 200、沒有變化；累計 10 個不存在的 code 後 → 429 `too_many_claims`，連真的 code 也回 429。 |
-| **3. Vendor 移動別的 Vendor 的 Ticket** | Vendor 的路由都要 httpOnly session cookie，沒有就 401。移動前先確認 Ticket 屬於這個 Vendor，否則 403 `not_your_ticket`；再用一個同時檢查 id、Vendor 和目前狀態的有條件 UPDATE，被拒絕的移動不改任何資料。 | `tests/test_ticket_moves.py`：Vendor B 把 Vendor A 的 Ticket 改成 ready、collected、cancelled 都回 403 且 Ticket 不變、讀取也回 403；`tests/test_vendor_auth.py`：沒有或捏造的 session 回 401 | 全部通過。手動：Vendor `chicken` 取消 `oyster` 的 Ticket → 403 `not_your_ticket`；讀取 → 403；`chicken` 的清單是空的。 |
-| **4. 猜 Vendor 的密碼** | 同一個帳號從同一個位址，10 分鐘內登入失敗 5 次後，剩下的時間一律回 429 `too_many_sign_ins`，連正確的密碼也一樣，猜的人無從得知有沒有猜中。帳號錯和密碼錯回同樣的 401。密碼用 PBKDF2-SHA256（100,000 次、各自的 salt）。 | `tests/test_sign_in_limit.py` 13 個測試：第 6 次回 429、鎖住時正確密碼也回 429、下一個時段恢復、別的帳號和別的位址不受影響、已登入的 Vendor 不受影響、偽造 `CF-Connecting-IP` 躲不過 | 全部通過。手動（本機）：`oyster` 連錯 5 次 → 401；第 6 次 → 429；接著用正確密碼 → 429；加上偽造的 `CF-Connecting-IP` → 仍是 429；同一個位址登入 `chicken` → 200。上線後我自己在正式網站錯 5 次被擋下，等過了 10 分鐘才又登入成功。 |
+| **2. Claim 不屬於自己的 Ticket** | Claim code 至少 128 bits 隨機、只存雜湊、只能用一次。Claim 是一個有條件的 UPDATE，兩個 Board 同時搶只有一個成功；別的 Board 再 Claim 回 409。同一個位址猜錯 10 次後，10 分鐘內一律回 429。 | `tests/test_claims_and_board.py`：別人已經 Claim 過的回 409、兩個 Board 同時搶只有一個成功等；`tests/test_claim_limit.py` 7 個測試，包括偽造 `CF-Connecting-IP` 也躲不過限制 | 全部通過。手動：另一支手機 Claim 同一個 code → 409 `already_claimed`；原手機再 Claim → 200、沒有變化；累計 10 個不存在的 code 後 → 429 `too_many_claims`，連真的 code 也回 429。 |
+| **3. Vendor 移動別的 Vendor 的 Ticket** | Vendor 的路由都要 httpOnly session cookie，沒有就 401。移動前先確認 Ticket 屬於這個 Vendor，否則 403 `not_your_ticket`；再用一個同時檢查 id、Vendor 和目前狀態的有條件 UPDATE，不允許的移動不會改到任何資料。 | `tests/test_ticket_moves.py`：Vendor B 把 Vendor A 的 Ticket 改成 ready、collected、cancelled 都回 403 且 Ticket 不變、讀取也回 403；`tests/test_vendor_auth.py`：沒有或捏造的 session 回 401 | 全部通過。手動：Vendor `chicken` 取消 `oyster` 的 Ticket → 403 `not_your_ticket`；讀取 → 403；`chicken` 的清單是空的。 |
+| **4. 猜 Vendor 的密碼** | 同一個帳號從同一個位址，10 分鐘內登入失敗 5 次後，剩下的時間一律回 429 `too_many_sign_ins`，連正確的密碼也一樣，猜的人無從得知有沒有猜中。帳號錯和密碼錯回同樣的 401。密碼用 PBKDF2-SHA256（100,000 次、各自的 salt）。 | `tests/test_sign_in_limit.py` 13 個測試：第 6 次回 429、鎖住時正確密碼也回 429、下一個時段恢復、別的帳號和別的位址不受影響、已登入的 Vendor 不受影響、偽造 `CF-Connecting-IP` 躲不過 | 全部通過。手動（本機）：`oyster` 連錯 5 次 → 401；第 6 次 → 429；接著用正確密碼 → 429；加上偽造的 `CF-Connecting-IP` → 仍是 429；同一個位址登入 `chicken` → 200。上線後我自己在正式網站上連錯 5 次，果然登不進去，等過了 10 分鐘才又登入成功。 |
 
-2026-12-14 重跑上面這幾個測試檔：77 個測試全部通過。SQL injection 另外有測試（`tests/test_sql_injection.py`）：登入帳號填 `' OR 1=1 --` 回一般的 401，Claim code 填 `x' OR '1'='1` 回 404，資料都沒有被動到；所有 SQL 一律用 `?` 參數綁定（ADR 0001）。
+2026-12-14 重跑上面這幾個測試檔：77 個測試全部通過。SQL injection 另外有測試（`tests/test_sql_injection.py`）：登入帳號填 `' OR 1=1 --` 回一般的 401，Claim code 填 `x' OR '1'='1` 回 404，資料完全沒變；所有 SQL 一律用 `?` 參數綁定（ADR 0001）。
 
-**XSS**：網站上唯一會被當成 HTML 顯示的，是這個 repo 自己的 Markdown 文件（產品提案和這份紀錄），內容在 build 時就打包進前端，執行時不接受任何外部輸入。攤名、號碼、狀態這些資料一律交給 React 顯示，React 會自動跳脫，所以就算攤名裡寫了 `<script>`，畫面上也只是一串文字。
+**XSS**：網站上唯一以 HTML 顯示的，是這個 repo 自己的 Markdown 文件（產品提案和這份紀錄），內容在 build 時就打包進前端，執行時不接受任何外部輸入。攤名、號碼、狀態這些資料一律交給 React 顯示，React 會自動跳脫，所以就算攤名裡寫了 `<script>`，畫面上也只是一串文字。
 
 **所有規則都由伺服器把關**：誰能看哪張 Ticket、誰能移動、哪些狀態可以轉換，全部由 API 檢查，不合規則就回 403 或 409。畫面上把按鈕藏起來只是為了好用，不是防護；就算有人繞過畫面直接打 API，結果也一樣。
 
@@ -57,13 +57,13 @@
 
 最嚴重的兩次都和安全有關：
 
-1. **Claim 次數限制可以被繞過（RY_8）**。AI 用 Cloudflare 的 `CF-Connecting-IP` 標頭來分辨不同的用戶端，但在本機或任何不經過 Cloudflare 的環境，這個標頭是用戶端自己填的，每次換一個值就等於換了一個人，次數限制形同虛設。程式裡的註解還寫著「同一個網路的顧客永遠不會被擋」，實際上猜的人一旦被擋，同一個位址的真顧客也會一起被擋，註解和行為對不上。
+1. **Claim 次數限制有辦法繞過（RY_8）**。AI 用 Cloudflare 的 `CF-Connecting-IP` 標頭來分辨不同的用戶端，但在本機或任何不經過 Cloudflare 的環境，這個標頭是用戶端自己填的，每次換一個值就等於換了一個人，次數限制形同虛設。程式裡的註解還寫著「同一個網路的顧客永遠不受影響」，實際上猜的人一旦超過次數，同一個位址的真顧客也一樣 Claim 不了，註解和行為對不上。
 2. **公開的網站上，Vendor 登入沒有任何次數限制**。MVP 上線時，任何人都能對 Vendor 帳號無限次猜密碼。規格只要求防猜 Claim code，AI 照規格做，沒有主動補上登入這一塊。
 
 ## 我怎麼發現、怎麼修正？
 
 1. **Claim 次數限制**：是 MVP 做完後那次對照規格的審查抓到的。修正方式是加一個設定 `behind_cloudflare`，只有 Cloudflare Worker 會打開它；其他情況一律用連線本身的位址。新增的測試 `test_a_made_up_cloudflare_header_does_not_escape_the_limit_locally` 證明偽造的標頭躲不過限制，那段錯誤的註解也改寫了，README 寫明這個限制的取捨。後來做登入次數限制時，也照同樣的規則寫了同名的測試。
-2. **登入次數限制**：是我拿挑戰簡報要 AI 逐條檢查時（提示詞一）找出來的。修正是 RY_16：同一個帳號從同一個位址錯 5 次就鎖 10 分鐘，鎖住時連正確密碼也拒絕；和 Claim 次數限制共用同一套計數，加了 13 個測試。重新部署後，我自己在正式網站上連錯 5 次，確認被擋下，過了 10 分鐘才又能登入。
+2. **登入次數限制**：是我拿挑戰簡報要 AI 逐條檢查時（提示詞一）找出來的。修正是 RY_16：同一個帳號從同一個位址錯 5 次就鎖 10 分鐘，鎖住時連正確密碼也拒絕；和 Claim 次數限制共用同一套計數，加了 13 個測試。重新部署後，我自己在正式網站上連錯 5 次，確認真的登不進去，過了 10 分鐘才又能登入。
 
 這兩次之後，每個規格做完都固定再派兩個 agent 審查（一個看規範、一個看規格），每一份報告我都讀過才合併；每項安全風險都要有測試和實際操作的結果，寫進上面的表格。
 
@@ -72,7 +72,7 @@
 **我決定的事**
 
 - **要解決什麼問題**：夜市和市集的號碼牌又油又髒，顧客只能一直走回攤位問「好了沒」。ReadyYet 這個題目是我自己挑的。
-- **範圍**：只做號碼牌，不碰點餐和付款；這次應徵的是後端，所以評分重點放在 HTTP API 和它的規則，前端只是讓展示容易看懂。
+- **範圍**：只做號碼牌，不碰點餐和付款；這次挑戰我走後端方向，所以重點放在 HTTP API 和它的規則，前端只是讓展示容易看懂。
 - **評審怎麼看這份作品**：用網站首頁當入口，依繳交項目 A 到 D 排好，並準備一個評審自己的試用攤位。
 - **每一個取捨**：AI 每次反問，我都逐題回答，例如登入限制要以「位址加帳號」為單位、SQL injection 測試要獨立成一張卡、網站上不放我的名字。
 - **讀過每一份審查**：每份審查報告和每次合併前的結果我都讀過，也親自在正式網站上試過登入限制。
@@ -84,10 +84,11 @@
 **用到的工具與外部素材**
 
 - **AI 與流程**：Claude Code（含 agent 與 skill）、Trello（規格與卡片）、GitHub。
-- **主要套件**：後端 FastAPI、uvicorn、aiosqlite；前端 React、Vite、Tailwind CSS、marked、qrcode-generator；測試 pytest、Vitest、Testing Library；截圖與影片 Playwright、ffmpeg、edge-tts（影片旁白的台灣中文語音）。
+- **主要套件**：後端 FastAPI、uvicorn、aiosqlite；前端 React、Vite、Tailwind CSS、marked、qrcode-generator；測試 pytest、Vitest、Testing Library；截圖與影片 Playwright、ffmpeg、edge-tts。
 - **部署**：Cloudflare Workers 與 D1。
 - **字型**：Noto Sans CJK TC／Noto Sans TC（SIL Open Font License）。
-- **影片配樂**：一首免版稅的音樂，來源和授權條款記錄在 repo 裡音樂檔旁邊。
+- **影片旁白**：用 edge-tts 念字幕，聲音是台灣華語的「曉臻」（`zh-TW-HsiaoChenNeural`）。
+- **影片配樂**：Loyalty Freak Music 的〈Softly〉，CC0 授權（作者放棄所有著作權）；出處和授權連結記在 `video/music/SOURCE.md`。
 
 **沒有沿用過去的作品**
 
