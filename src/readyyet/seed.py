@@ -131,3 +131,20 @@ async def seed_sql(
         recorder, password=password, reviewer_password=reviewer_password, iterations=iterations
     )
     return SeedSql(sql=recorder.sql, vendors=result.vendors)
+
+
+async def reviewer_vendor_sql(password: str, *, iterations: int | None = None) -> str:
+    """SQL that adds the reviewer Vendor and its Map pin to an already seeded
+    database, in the demo Market, or resets its password if it is there. Nothing
+    is dropped and no other row is touched; the password is written only as its hash."""
+    recorder = SqlFileDatabase()
+    kwargs = {"iterations": iterations} if iterations else {}
+    await Store(recorder).add_vendor_or_reset_password(
+        market_name=DEMO_MARKET["name"],
+        display_name=REVIEWER_VENDOR.display_name,
+        login=REVIEWER_VENDOR.login,
+        password_hash=await hash_password(password, **kwargs),
+        pin_x=REVIEWER_VENDOR.pin_x,
+        pin_y=REVIEWER_VENDOR.pin_y,
+    )
+    return recorder.sql

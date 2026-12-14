@@ -15,6 +15,7 @@ dependencies = [
 serve = "readyyet.cli:serve"
 seed = "readyyet.cli:seed"
 seed-d1 = "readyyet.cli:seed_d1"
+seed-reviewer = "readyyet.cli:seed_reviewer"
 stills = "readyyet.video.stills:main"
 video = "readyyet.video.build:main"
 voice-samples = "readyyet.video.build:samples_main"

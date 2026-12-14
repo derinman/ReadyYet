@@ -47,6 +47,23 @@ class Store:
         assert row is not None
         return row["id"]
 
+    async def add_vendor_or_reset_password(
+        self,
+        *,
+        market_name: str,
+        display_name: str,
+        login: str,
+        password_hash: str,
+        pin_x: float,
+        pin_y: float,
+    ) -> None:
+        """Add the Vendor to the Market named `market_name`; if `login` is taken,
+        change only that Vendor's password hash."""
+        await self.db.execute(
+            sql.UPSERT_VENDOR_PASSWORD,
+            (display_name, login, password_hash, pin_x, pin_y, market_name),
+        )
+
     async def vendor_by_login(self, login: str) -> Row | None:
         """id, market_id, display_name and password_hash, or None."""
         return await self.db.fetch_one(sql.SELECT_VENDOR_BY_LOGIN, (login,))
