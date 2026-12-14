@@ -5,6 +5,7 @@ Never format values into these strings: bind them as `?` parameters.
 
 DROP_TABLES = [
     "DROP TABLE IF EXISTS failed_attempts",
+    "DROP TABLE IF EXISTS claim_attempts",  # the old name of failed_attempts
     "DROP TABLE IF EXISTS vendor_sessions",
     "DROP TABLE IF EXISTS tickets",
     "DROP TABLE IF EXISTS boards",
