@@ -88,10 +88,10 @@ test("C AI 使用與資安紀錄 has 我的貢獻與 AI 的角色, which states 
   expect(record.textContent).not.toMatch(/\d+\s*(小時|個鐘頭|hours?)/);
 });
 
-test("C AI 使用與資安紀錄 has three prompts and no 〔…〕 placeholder left", () => {
+test("C AI 使用與資安紀錄 has two prompts and no 〔…〕 placeholder left", () => {
   renderApp("/");
   const record = deliverable("C AI 使用與資安紀錄");
-  expect(headingsIn(record).filter((h) => /^提示詞[一二三]/.test(h))).toHaveLength(3);
+  expect(headingsIn(record).filter((h) => /^提示詞[一二三]/.test(h))).toHaveLength(2);
   expect(record.textContent).not.toMatch(/〔/);
 });
 

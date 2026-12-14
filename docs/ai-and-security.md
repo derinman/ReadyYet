@@ -21,31 +21,30 @@
 
 ## 代表性提示詞
 
-我的提示詞多半很短，因為細節都寫在 Trello 卡片的規格裡；AI 先反問我一連串問題（每題附上它的建議），我逐題回答後，它才寫規格、拆卡片。下面三段原文照錄（我當時用英文下指令），只拿掉了連結和網址。
+我的提示詞多半很短，因為細節都寫在 Trello 卡片的規格裡；AI 先反問我一連串問題（每題附上它的建議），我逐題回答後，它才寫規格、拆卡片。下面挑兩段。我當時用英文下指令，引文只節錄重點、修掉錯字，意思沒有改。
 
-### 提示詞一：拿挑戰簡報檢查初版還缺什麼
+### 提示詞一：最早的點子，把夜市的號碼牌搬上網
 
-> （挑戰簡報的連結）does our MVP meet all requirements? I mean only MVP part not include how we present it. If not, any feature we should add or any part we should polish?
+> For night market and music festival food vendors. In Taiwan, the vendor hands each customer a paper or plastic card with a number, then starts cooking. The customer wanders around the market and walks back to check whether the food is ready.
+>
+> Problems:
+> 1. The cards get dirty and oily.
+> 2. Customers don't know the food is ready until they go back and ask.
+> 3. Existing apps only show the queue for a single shop, not for every vendor.
+>
+> My idea: the customer orders at vendor A and scans its QR code, then orders at vendor B and walks away. One web app shows the progress at both A and B, with a map of where the vendors are.
 
-- **當時要解決的事**：MVP 已經上線，我想確定它對得上簡報裡的每一項評分要求，別漏掉明顯的缺口。
-- **怎麼驗證 AI 的回答**：AI 把簡報的要求逐條列成表，每條附上 repo 裡的出處。我挑重點自己打開檔案核對，確認它說的缺口是真的：Vendor 登入完全沒有次數限制，而網站已經公開；也沒有任何測試真的送出 SQL injection。
-- **結果：大致照用，調整一處**。補資料模型說明、加登入次數限制、補 SQL injection 測試，這幾項建議我都同意；SQL injection 測試也照它的建議獨立成一張卡，不和 README 的修改綁在一起，可以先做、先驗證。我改的是前端：AI 認為前端不必再修，我同意以後端為主，但有小地方值得順手改的也可以做。這一輪產生了 RY_16 和底下的卡片，登入次數限制就是上表的第 4 項風險。
+- **當時要解決的事**：AI 先替這次挑戰提了幾個題目，我覺得都不夠具體，就拿自己在夜市常看到的情況提了這個點子，想知道它站不站得住。
+- **怎麼驗證 AI 的回答**：AI 認為這個點子比它提的都好，但也直接點出最大的風險：同一個市集要有很多攤商一起用，Board 才有意義。它同時派了一個 agent 去查有沒有人做過：台灣的 inline、Eats365、IQUEUE 都只管單一店家，國外的 Dines、me&u 雖然跨攤商，卻要攤商連點餐和付款一起換掉。每一項都附了連結，寫企畫書時又重新查證一次，LINE 的價格還因此更正。
+- **結果：採用，並把範圍收小**。點子和地圖是我的；AI 指出的風險讓我決定先找能一次帶進整個市集的主辦單位，而不是一攤一攤去談。也因為國外的對手要攤商換掉整套點餐流程，ReadyYet 只取代那張油膩的號碼牌，不做點餐和付款。攤商每接一單就產生一個只能用一次的 QR code，也是在這一輪定下來的。
 
 ### 提示詞二：照規格一張卡一張卡先寫測試再實作，做完再交叉審查
 
 > /mattpocock-skills:implement-spec RY-1
 
-- **當時要解決的事**：把 RY_1 的 MVP 規格做出來。規格已經拆成 9 張卡片，每張卡由一個 agent 在自己的 worktree 裡先寫會失敗的測試、再寫程式，最後合併。
-- **怎麼驗證 AI 的回答**：每張卡合併前都要全部測試通過；全部做完後，再派兩個 agent 分頭審查整個分支，一個對照 repo 的規範，一個對照規格與每張卡的驗收條件。兩份審查報告我都逐條讀過。
-- **結果：修改後才用**。對照規格的審查抓到一個真正的漏洞：Claim 次數限制在本機會相信用戶端自己送來的 `CF-Connecting-IP`，每次換一個假位址就能無限猜。修正後，只有設定為跑在 Cloudflare 後面時才相信這個標頭，並加上測試證明偽造的標頭躲不過限制。其餘的審查意見也一併修完，測試從 95 個增加到 98 個才合併。
-
-### 提示詞三：中文要像台灣人自己寫的，不是翻譯
-
-> 5 yes be careful to make it nature instead of barely translation form english
-
-- **當時要解決的事**：AI 問繳交內容要用什麼語言，建議全部用繁體中文。我同意，但也擔心 AI 寫的中文一看就是從英文翻過來的：句子又長又繞、愛用「被」、用詞生硬。
-- **怎麼驗證 AI 的回答**：沒有測試能檢查文筆，只能靠我一句一句讀。我也把這條要求記成 AI 的長期記憶，之後每次寫中文都會先讀到。
-- **結果：修正**。這條要求之後，README、首頁文案和這份紀錄都改成直接用中文寫；RY_22 的審查還專門找出殘留的翻譯腔，例如拿掉被動的「被」、改用 `GLOSSARY.md` 裡的中文用語，另外送了一個修正 commit。
+- **當時要解決的事**：把 RY_1 的 MVP 規格做出來。規格拆成 9 張卡片，每張卡由一個 agent 在自己的 worktree 裡先寫會失敗的測試、再寫程式，最後合併。
+- **怎麼驗證 AI 的回答**：每張卡都要全部測試通過才合併。全部做完後，再派兩個 agent 分頭審查整個分支，一個對照 repo 的規範，一個對照規格和每張卡的驗收條件，兩份報告我都逐條讀過。
+- **結果：修改後才用**。對照規格的那份審查抓到一個真正的漏洞：Claim 次數限制在本機會相信用戶端自己送來的 `CF-Connecting-IP`，每次換一個假位址就能一直猜下去。修正後，只有設定為跑在 Cloudflare 後面時才相信這個標頭，並加上測試，證明偽造的標頭躲不過限制。其他審查意見也一起修完，測試從 95 個增加到 98 個才合併。
 
 ## AI 哪一次幫我省下最多時間？
 
@@ -63,7 +62,7 @@
 ## 我怎麼發現、怎麼修正？
 
 1. **Claim 次數限制**：是 MVP 做完後那次對照規格的審查抓到的。修正方式是加一個設定 `behind_cloudflare`，只有 Cloudflare Worker 會打開它；其他情況一律用連線本身的位址。新增的測試 `test_a_made_up_cloudflare_header_does_not_escape_the_limit_locally` 證明偽造的標頭躲不過限制，那段錯誤的註解也改寫了，README 寫明這個限制的取捨。後來做登入次數限制時，也照同樣的規則寫了同名的測試。
-2. **登入次數限制**：是我拿挑戰簡報要 AI 逐條檢查時（提示詞一）找出來的。修正是 RY_16：同一個帳號從同一個位址錯 5 次就鎖 10 分鐘，鎖住時連正確密碼也拒絕；和 Claim 次數限制共用同一套計數，加了 13 個測試。重新部署後，我自己在正式網站上連錯 5 次，確認真的登不進去，過了 10 分鐘才又能登入。
+2. **登入次數限制**：是我拿挑戰簡報要 AI 逐條檢查初版時找出來的。修正是 RY_16：同一個帳號從同一個位址錯 5 次就鎖 10 分鐘，鎖住時連正確密碼也拒絕；和 Claim 次數限制共用同一套計數，加了 13 個測試。重新部署後，我自己在正式網站上連錯 5 次，確認真的登不進去，過了 10 分鐘才又能登入。
 
 這兩次之後，每個規格做完都固定再派兩個 agent 審查（一個看規範、一個看規格），每一份報告我都讀過才合併；每項安全風險都要有測試和實際操作的結果，寫進上面的表格。
 
