@@ -1,4 +1,5 @@
-"""Command-line entry points: `uv run serve`, `uv run seed` and `uv run seed-d1`."""
+"""Command-line entry points: `uv run serve`, `uv run seed`, `uv run seed-d1` and
+`uv run seed-reviewer`."""
 
 import asyncio
 import logging
@@ -95,3 +96,36 @@ def seed_d1() -> None:
     path.write_text(seed.sql, encoding="utf-8")
     print(f"Wrote {path}: drops and recreates every table, then the demo Market and Vendors")
     _print_logins(seed.vendors)
+
+
+def seed_reviewer() -> None:
+    """Print SQL that adds the reviewer Vendor 評審試用攤 (login `reviewer`) and its
+    Map pin to a database that is already seeded, or resets its password if it is
+    there. It never reseeds: no table is dropped and no other row changes.
+
+    The password comes from READYYET_REVIEWER_PASSWORD and is never generated.
+    Only the SQL goes to stdout, so it can be piped into D1:
+
+        READYYET_REVIEWER_PASSWORD=... uv run seed-reviewer > reviewer.sql
+        npx wrangler d1 execute readyyet --remote --file reviewer.sql
+
+    (or `--local` for the local D1). Messages go to stderr; neither stream shows
+    the password, only its hash in the SQL.
+    """
+    import sys
+
+    from readyyet.seed import REVIEWER_PASSWORD_VARIABLE, REVIEWER_VENDOR, reviewer_vendor_sql
+
+    password = os.environ.get(REVIEWER_PASSWORD_VARIABLE)
+    if not password:
+        print(
+            f"{REVIEWER_PASSWORD_VARIABLE} is not set: set it to the reviewer's password.",
+            file=sys.stderr,
+        )
+        raise SystemExit(1)
+    sys.stdout.write(asyncio.run(reviewer_vendor_sql(password)))
+    print(
+        f"SQL for {REVIEWER_VENDOR.display_name} (login: {REVIEWER_VENDOR.login}, "
+        f"password: ({REVIEWER_PASSWORD_VARIABLE})): adds it, or resets its password",
+        file=sys.stderr,
+    )

@@ -93,6 +93,14 @@ INSERT_VENDOR = """
     RETURNING id
 """
 
+# Adds a Vendor to the Market with the given name, or, if the login is taken,
+# changes only that Vendor's password hash. Touches no other row.
+UPSERT_VENDOR_PASSWORD = """
+    INSERT INTO vendors (market_id, display_name, login, password_hash, pin_x, pin_y)
+    SELECT id, ?, ?, ?, ?, ? FROM markets WHERE name = ? ORDER BY id LIMIT 1
+    ON CONFLICT (login) DO UPDATE SET password_hash = excluded.password_hash
+"""
+
 SELECT_VENDOR_BY_LOGIN = """
     SELECT id, market_id, display_name, password_hash FROM vendors WHERE login = ?
 """
