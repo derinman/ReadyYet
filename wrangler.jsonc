@@ -4,6 +4,8 @@
   "main": "src/worker.py",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["python_workers"],
+  // Served on this hostname; Cloudflare creates its DNS record and certificate.
+  "routes": [{ "pattern": "readyyet.yiminman.com", "custom_domain": true }],
   "assets": {
     "directory": "./frontend/dist",
     "not_found_handling": "single-page-application",
@@ -14,9 +16,9 @@
     {
       "binding": "DB",
       "database_name": "readyyet",
-      // Local `wrangler dev` works with this placeholder. Before deploying,
-      // replace it with the id printed by `npx wrangler d1 create readyyet`.
-      "database_id": "00000000-0000-0000-0000-000000000000"
+      // From `npx wrangler d1 create readyyet`. `wrangler dev` still uses a
+      // local D1 in .wrangler/state unless run with --remote.
+      "database_id": "92b3ecce-8bc2-4237-b6e3-ec17a47c3326"
     }
   ],
   // Not secret. READYYET_SECRET_KEY is a Worker secret
