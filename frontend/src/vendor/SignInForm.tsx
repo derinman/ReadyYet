@@ -65,6 +65,9 @@ export default function SignInForm({ onSignedIn }: { onSignedIn: (vendor: Vendor
 
 function signInMessage(error: unknown): string {
   if (error instanceof ApiError && error.status === 401) return "帳號或密碼錯誤";
+  if (error instanceof ApiError && error.code === "too_many_sign_ins") {
+    return "嘗試太多次了，請 10 分鐘後再試，或聯絡主辦單位。";
+  }
   if (isConnectionError(error)) return CONNECTION_ERROR_MESSAGE;
   return "登入失敗，請再試一次";
 }
