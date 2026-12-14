@@ -145,3 +145,20 @@ test("給誰用 covers 主辦單位, 攤商 and 顧客, with pricing marked 假�
   const badge = within(section).getByText("假設");
   expect(badge.parentElement?.textContent).toMatch(/付費/);
 });
+
+test("怎麼運作 shows the core flow diagram, described in Chinese", () => {
+  renderApp("/");
+  const how = screen
+    .getByRole("heading", { level: 2, name: "怎麼運作" })
+    .closest("section")!;
+  const diagram = within(how).getByRole("img", { name: /攤商.*認領.*我的號碼牌.*可取餐/ });
+  expect(diagram.getAttribute("src")).toBe("/diagrams/core-flow.svg");
+});
+
+test("C AI 使用與資安紀錄 opens with the security diagram, described in Chinese", () => {
+  renderApp("/");
+  const heading = screen.getByRole("heading", { name: "C AI 使用與資安紀錄" });
+  const diagram = screen.getByRole("img", { name: /資安.*我的號碼牌.*認領.*攤商.*密碼/ });
+  expect(diagram.getAttribute("src")).toBe("/diagrams/security.svg");
+  expectInOrder([heading, diagram, screen.getByRole("heading", { name: "D 成果展示" })]);
+});
