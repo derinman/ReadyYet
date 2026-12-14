@@ -21,6 +21,7 @@
 | 執行後端測試 | `uv run pytest` |
 | 執行前端測試（先在 `frontend/` 執行 `npm install`） | `cd frontend && npm test` |
 | 從真的 App 截出影片用的畫面（見「影片用的截圖」） | `uv run --group stills stills` |
+| 用截圖、圖表和字幕檔建置示範影片（見「示範影片」） | `uv run --group stills video` |
 
 第一次請先 `uv run seed` 再 `uv run serve`（沒有資料庫時 `serve` 會提示先 seed）。啟動後：
 
@@ -56,13 +57,13 @@ Seeded ./readyyet.db: Market 1, 6 Vendors
 
 ### 測試結果
 
-`uv run pytest`（2026-12-14 在本機執行）：**127 passed**，約 17 秒。
+`uv run pytest`（2026-12-14 在本機執行）：**152 passed**，約 18 秒。
 
-`npm test`（在 `frontend/`，2026-12-14 在本機執行）：**48 passed**，不到 1 秒（Vitest + happy-dom）。
+`npm test`（在 `frontend/`，2026-12-14 在本機執行）：**49 passed**，不到 1 秒（Vitest + happy-dom）。
 
-測試有兩個接縫。後端是 HTTP API：pytest 對 FastAPI app 送真正的 HTTP 請求，每個測試用一個新的、已 seed 的 SQLite，只檢查用戶端看得到的東西（狀態碼、回應內容、cookie），不查資料表、不呼叫內部函式。測試檔在 `tests/`，涵蓋：完整流程、號碼分配（從 1 開始、999 之後回到 1、跳過還在用的號碼、05:00 換日、00:30 仍算前一個 Market day、同時發號不重複、999 個號碼都在用時回 409）、所有不允許的狀態轉換回 409 且 Ticket 不變、四項安全風險（見下方）、Claim 次數限制、登入次數限制、錯誤格式與 422、log 不含祕密、Swagger 與 OpenAPI，以及「評審試用攤」（本機 seed 與 D1 seed 各跑一次：用設定的或印出的密碼登入、發號並走完流程、Map 上有它的 pin、動別人的 Ticket 回 403、密碼不出現在 log），以及影片截圖的固定檔名與缺圖檢查（`tests/test_stills.py`，不開瀏覽器）。
+測試有兩個接縫。後端是 HTTP API：pytest 對 FastAPI app 送真正的 HTTP 請求，每個測試用一個新的、已 seed 的 SQLite，只檢查用戶端看得到的東西（狀態碼、回應內容、cookie），不查資料表、不呼叫內部函式。測試檔在 `tests/`，涵蓋：完整流程、號碼分配（從 1 開始、999 之後回到 1、跳過還在用的號碼、05:00 換日、00:30 仍算前一個 Market day、同時發號不重複、999 個號碼都在用時回 409）、所有不允許的狀態轉換回 409 且 Ticket 不變、四項安全風險（見下方）、Claim 次數限制、登入次數限制、錯誤格式與 422、log 不含祕密、Swagger 與 OpenAPI，以及「評審試用攤」（本機 seed 與 D1 seed 各跑一次：用設定的或印出的密碼登入、發號並走完流程、Map 上有它的 pin、動別人的 Ticket 回 403、密碼不出現在 log），以及影片截圖的固定檔名與缺圖檢查（`tests/test_stills.py`，不開瀏覽器），還有示範影片的時間計算、幕的順序、材料與成品檢查（`tests/test_video_build.py`，不需要 ffmpeg）。
 
-前端是整個 App：`frontend/src/test/renderApp.tsx` 在某個網址 render 整個 App（和瀏覽器載入 `index.html` 後一樣），只把 `fetch` 換成預先設定的 API 回應，從畫面上看得到的文字與角色檢查結果，不測個別元件。測試檔在 `frontend/src/` 下的 `*.test.tsx`，涵蓋：首頁（各區塊的順序、「評審請由此」跳轉、各個連結、從 `docs/proposal.md` 與 `docs/ai-and-security.md` 顯示的產品提案與 AI 使用與資安紀錄（標題、風險表、【假設】顯示成「假設」標籤），以及標題、按鈕與連結文字不用英文；內文可以出現英文）、Claim 頁的各種失敗訊息、Board、Vendor 畫面，以及這些畫面上沒有英文。
+前端是整個 App：`frontend/src/test/renderApp.tsx` 在某個網址 render 整個 App（和瀏覽器載入 `index.html` 後一樣），只把 `fetch` 換成預先設定的 API 回應，從畫面上看得到的文字與角色檢查結果，不測個別元件。測試檔在 `frontend/src/` 下的 `*.test.tsx`，涵蓋：首頁（各區塊的順序、「評審請由此」跳轉、各個連結、影片區塊用一般的 `<video>` 播放網站自己的 `/video/readyyet-demo.mp4`、「怎麼運作」三個步驟各有一張截圖、從 `docs/proposal.md` 與 `docs/ai-and-security.md` 顯示的產品提案與 AI 使用與資安紀錄（標題、風險表、【假設】顯示成「假設」標籤），以及標題、按鈕與連結文字不用英文；內文可以出現英文）、Claim 頁的各種失敗訊息、Board、Vendor 畫面，以及這些畫面上沒有英文。
 
 ## 影片用的截圖
 
@@ -105,6 +106,58 @@ uv run --group stills stills <資料夾>    # 存到別的資料夾
 | `07-board-collected.png` | Vendor 標為已取餐後，Board 上展開「已取餐或已取消（1）」：1 號「已取餐」 |
 
 檔名清單在 `src/readyyet/video/stills.py` 的 `STILLS`，`missing_stills()` 可以列出資料夾裡缺了哪幾張；`tests/test_stills.py` 鎖住這份清單。
+
+## 示範影片
+
+首頁最上方播放的示範影片（繳交項目 D）是用指令建置出來的，不是剪輯軟體剪的。影片沒有聲音，也沒有配樂，字幕直接燒進畫面，所以下載下來、在別的播放器打開也看得到字幕。要修改字幕或換畫面，改完重跑指令就好，不必重新剪片。
+
+重新建置（先截圖，再建影片）：
+
+```sh
+uv run --group stills stills   # 從真的 App 截出 7 張畫面，存到 stills/（見上一節）
+uv run --group stills video    # 用截圖、圖表和字幕檔建置影片
+```
+
+`video` 也可以指定截圖所在的資料夾：`uv run --group stills video <資料夾>`。
+
+需要：
+
+- 上一節的截圖，以及截圖需要的一切（uv、Node.js 與 npm、`playwright install chromium` 裝好的 Chromium）。`video` 本身不需要另外啟動伺服器，`stills` 會自己 seed 一個暫存資料庫、自己啟動 App。
+- [ffmpeg](https://ffmpeg.org/) 與 ffprobe，要有 libx264 與 libass（Ubuntu 的 `apt install ffmpeg` 就有）。
+- 字型 Noto Sans CJK TC（Ubuntu：`apt install fonts-noto-cjk`）。字幕、字卡與圖表裡的中文都用這套字型；找不到字型時指令會直接停下。
+
+它會做這些事：
+
+1. 檢查材料：每一幕要用的截圖、`frontend/public/diagrams/` 的兩張圖（首頁也用同樣這兩張），以及每一幕的字幕檔。少了任何一個就停下，並列出缺了什麼。
+2. 計算時間：每一幕在畫面上停留「字幕字數 ÷ 5 秒，再加 1.5 秒」（空白、換行不算字）；同一幕裡的每句字幕依字數分配時間，這一幕的幾張畫面再依序平分這些字幕。
+3. 用 Chromium 把每個畫面排成 1920×1080：手機截圖是直的，所以放在畫面中間、等比例縮小，不會被拉長；圖表與字卡也一樣大小。
+4. 用 ffmpeg 把字幕（白字黑邊、Noto Sans CJK TC）燒進畫面，輸出 1080p、H.264、沒有音軌的 mp4。
+5. 檢查成品：超過 25 MiB（Cloudflare Workers 單一靜態檔案的上限）、短於 3 分鐘或長於 5 分鐘、或有音軌，就以非 0 結束並說明原因，也不會複製到前端。
+6. 通過檢查後，存成 `video/build/readyyet-demo.mp4`，並複製一份到 `frontend/public/video/readyyet-demo.mp4`。之後 `npm run build`（`uv run serve` 也會先建置前端）就會把它放進 `frontend/dist/`，首頁在 `/video/readyyet-demo.mp4` 播放。這兩個檔案都在 `.gitignore` 裡，repo 只存做法，不存影片。
+
+2026-12-14 在本機建置的結果：7 幕、43 句字幕，長 233.5 秒（3 分 53.5 秒），2.9 MiB，ffprobe 只看到一個 1920×1080 的 H.264 影像串流，沒有音軌。
+
+**字幕檔**在 `video/narration/`，一幕一個檔案，依序是：
+
+| 檔案 | 內容 | 畫面 |
+| --- | --- | --- |
+| `01-problem.txt` | 問題：市集裡只能一直回攤位問「好了沒」 | 字卡 |
+| `02-flow-diagram.txt` | 流程：發號碼牌、掃描認領、可取餐 | `core-flow.svg` |
+| `03-happy-path.txt` | 正常流程 | 截圖 01、02、03、06、07 |
+| `04-error-path.txt` | 錯誤流程：還沒認領就按可取餐，以及怎麼補救 | 截圖 04、05 |
+| `05-design-choice.txt` | 最有價值的設計：顧客不用 App、不用帳號；每條規則都由伺服器把關 | 截圖 03、字卡 |
+| `06-security-diagram.txt` | 四項安全風險 | `security.svg` |
+| `07-next-steps.txt` | 還沒解決的事與下一步 | 字卡 |
+
+字幕檔的寫法：
+
+- 一行就是一句字幕；空行不算。一句字幕超過 28 個字時，會在接近中間的標點後面自動換成兩行，所以一句最好不要超過兩行的長度（大約 50 個字）。
+- 以 `#` 開頭的行是備註，不會出現在影片裡，也不算時間。
+- 一幕有幾張畫面，字幕就至少要有幾句，畫面依序平分字幕；例如正常流程有 5 張截圖、10 句字幕，每張截圖配 2 句。
+- 改了字幕，那一幕的長度會跟著字數改變。想讓某一幕固定停留幾秒，在 `src/readyyet/video/build.py` 的 `SCENES` 裡替那一幕設定 `seconds`。幕的順序、每一幕用哪些畫面、字卡上的文字，也都在 `SCENES` 裡。
+- 現在的字幕是暫定稿，作者會在 RY_29 重寫；改完記得重跑上面兩個指令，確認總長度仍在 3 到 5 分鐘之間。
+
+`tests/test_video_build.py` 測試不需要 ffmpeg 和瀏覽器的部分：每一幕的時間怎麼算、幕的順序與每一幕用到的畫面、缺材料時的訊息，以及成品的大小、長度、音軌檢查。實際的畫面和編碼不在 `pytest` 裡，每次建置時，指令會用 ffprobe 自己檢查成品。
 
 ## 用 Swagger 走完整個 Ticket 流程
 
@@ -333,6 +386,7 @@ npx wrangler d1 create readyyet          # 把印出的 database_id 填進 wrang
 python3 -c 'import secrets;print(secrets.token_urlsafe(32))' | uvx --from workers-py pywrangler secret put READYYET_SECRET_KEY
 READYYET_DEMO_PASSWORD=<示範密碼> READYYET_REVIEWER_PASSWORD=<評審密碼> uv run seed-d1
 uvx --from workers-py pywrangler d1 execute readyyet --remote --file seed-d1.sql
+uv run --group stills stills && uv run --group stills video   # 示範影片，見「示範影片」
 (cd frontend && npm ci && npm run build)
 uvx --from workers-py pywrangler deploy
 ```
@@ -381,9 +435,13 @@ src/readyyet/
   seed.py        示範資料
   passwords.py   PBKDF2-SHA256 密碼雜湊
   video/stills.py `uv run --group stills stills`：用 Playwright 從真的 App 截出影片用的畫面
+  video/build.py  `uv run --group stills video`：用截圖、圖表和字幕檔建置示範影片（見「示範影片」）
 src/worker.py    Cloudflare Worker 進入點（wrangler.jsonc 的 main）
 frontend/        React + TypeScript + Vite + Tailwind CSS
   public/diagrams/  共用的 SVG 圖：core-flow.svg（號碼牌流程）、security.svg（四項安全風險），首頁與展示影片都用這兩張
+  public/screens/   「怎麼運作」的三張截圖（從 stills/ 裁切、縮小成 360 像素寬的 WebP）
+  public/video/     建置好的示範影片（gitignored，由 `uv run --group stills video` 放進來）
+video/narration/ 示範影片每一幕的字幕檔
 tests/           pytest：對 app 送 HTTP 請求，每個測試一個新的、已 seed 的 SQLite
 ```
 

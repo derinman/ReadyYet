@@ -16,6 +16,7 @@ serve = "readyyet.cli:serve"
 seed = "readyyet.cli:seed"
 seed-d1 = "readyyet.cli:seed_d1"
 stills = "readyyet.video.stills:main"
+video = "readyyet.video.build:main"
 
 [dependency-groups]
 dev = [

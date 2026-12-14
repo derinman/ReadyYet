@@ -1,0 +1,244 @@
+"""The video build's pure parts (RY_28): how long each scene stays on screen,
+the scene list, and the checks on its inputs and its output. Rendering itself
+needs ffmpeg and a browser, so it is not part of pytest; running
+`uv run --group stills video` checks its own result."""
+
+from pathlib import Path
+
+import pytest
+
+from readyyet.video.build import (
+    SCENES,
+    Scene,
+    Shot,
+    input_problems,
+    output_problems,
+    plan,
+    scene_seconds,
+)
+from readyyet.video.stills import STILLS
+
+
+def test_a_scene_lasts_one_second_per_five_characters_plus_one_and_a_half():
+    twenty = "市集裡排隊等餐，大家只能回去一直問好了沒"
+    assert len(twenty) == 20
+    assert scene_seconds(twenty) == pytest.approx(5.5)
+
+
+def test_line_breaks_and_spaces_are_not_read_so_they_add_no_time():
+    assert scene_seconds("市集裡排隊等餐，\n\n大家只能回去 一直問好了沒\n") == pytest.approx(5.5)
+
+
+def test_a_scene_can_set_its_own_duration():
+    assert scene_seconds("很短", override=12) == pytest.approx(12)
+
+
+def test_the_scenes_run_problem_flow_happy_error_design_security_next():
+    assert [scene.narration for scene in SCENES] == [
+        "01-problem.txt",
+        "02-flow-diagram.txt",
+        "03-happy-path.txt",
+        "04-error-path.txt",
+        "05-design-choice.txt",
+        "06-security-diagram.txt",
+        "07-next-steps.txt",
+    ]
+
+
+def test_the_diagram_scenes_show_the_shared_svgs():
+    by_name = {scene.narration: scene for scene in SCENES}
+    assert [shot.diagram for shot in by_name["02-flow-diagram.txt"].shots] == ["core-flow.svg"]
+    assert [shot.diagram for shot in by_name["06-security-diagram.txt"].shots] == ["security.svg"]
+
+
+def test_the_happy_and_error_paths_show_the_stills_in_flow_order():
+    by_name = {scene.narration: scene for scene in SCENES}
+    assert [shot.still for shot in by_name["03-happy-path.txt"].shots] == [
+        "01-vendor-sign-in.png",
+        "02-vendor-qr-code.png",
+        "03-board-waiting.png",
+        "06-board-ready.png",
+        "07-board-collected.png",
+    ]
+    assert [shot.still for shot in by_name["04-error-path.txt"].shots] == [
+        "04-vendor-ready-refused.png",
+        "05-vendor-ready-after-claim.png",
+    ]
+
+
+def test_every_still_appears_in_the_video():
+    shown = {shot.still for scene in SCENES for shot in scene.shots}
+    assert {still.filename for still in STILLS} <= shown
+
+
+def test_every_shot_shows_exactly_one_thing():
+    for scene in SCENES:
+        assert scene.shots, scene.narration
+        for shot in scene.shots:
+            assert [shot.still, shot.diagram, shot.card].count(None) == 2, shot
+
+
+TWO_SCENES = (
+    Scene("a.txt", (Shot(card="開場"),)),
+    Scene("b.txt", (Shot(still="01-vendor-sign-in.png"), Shot(still="02-vendor-qr-code.png"))),
+)
+
+
+def test_each_narration_line_becomes_a_subtitle_cue_timed_by_its_length(tmp_path: Path):
+    (tmp_path / "a.txt").write_text("一二三四五\n", encoding="utf-8")
+    (tmp_path / "b.txt").write_text("一二三四五六七八九十\n\n一二三四五六七八九十\n", encoding="utf-8")
+
+    timeline = plan(tmp_path, TWO_SCENES)
+
+    # a: 5 characters -> 2.5 s. b: 20 characters -> 5.5 s, split evenly by length.
+    assert [(c.start, c.end, c.text) for c in timeline.cues] == [
+        (pytest.approx(0), pytest.approx(2.5), "一二三四五"),
+        (pytest.approx(2.5), pytest.approx(5.25), "一二三四五六七八九十"),
+        (pytest.approx(5.25), pytest.approx(8.0), "一二三四五六七八九十"),
+    ]
+    assert timeline.seconds == pytest.approx(8.0)
+
+
+def test_a_scenes_shots_share_its_cues_in_order(tmp_path: Path):
+    (tmp_path / "a.txt").write_text("一二三四五", encoding="utf-8")
+    (tmp_path / "b.txt").write_text("一二三四五六七八九十\n一二三四五六七八九十", encoding="utf-8")
+
+    timeline = plan(tmp_path, TWO_SCENES)
+
+    assert [(s.shot.card or s.shot.still, s.start, s.end) for s in timeline.shots] == [
+        ("開場", pytest.approx(0), pytest.approx(2.5)),
+        ("01-vendor-sign-in.png", pytest.approx(2.5), pytest.approx(5.25)),
+        ("02-vendor-qr-code.png", pytest.approx(5.25), pytest.approx(8.0)),
+    ]
+
+
+def test_editing_a_narration_file_changes_its_subtitle_and_its_timing(tmp_path: Path):
+    (tmp_path / "a.txt").write_text("一二三四五", encoding="utf-8")
+    (tmp_path / "b.txt").write_text("一二三\n四五六", encoding="utf-8")
+    before = plan(tmp_path, TWO_SCENES)
+
+    (tmp_path / "a.txt").write_text("一二三四五六七八九十", encoding="utf-8")
+    after = plan(tmp_path, TWO_SCENES)
+
+    assert after.cues[0].text == "一二三四五六七八九十"
+    assert after.cues[0].end == pytest.approx(3.5)
+    assert after.seconds == pytest.approx(before.seconds + 1)
+
+
+def test_a_scene_with_its_own_duration_spreads_its_cues_over_it(tmp_path: Path):
+    scenes = (Scene("a.txt", (Shot(card="開場"),), seconds=10),)
+    (tmp_path / "a.txt").write_text("一\n一二三", encoding="utf-8")
+
+    timeline = plan(tmp_path, scenes)
+
+    assert [(c.start, c.end) for c in timeline.cues] == [
+        (pytest.approx(0), pytest.approx(2.5)),
+        (pytest.approx(2.5), pytest.approx(10)),
+    ]
+
+
+def test_lines_starting_with_a_hash_are_notes_not_subtitles(tmp_path: Path):
+    (tmp_path / "a.txt").write_text("# 暫定稿，作者會改寫\n一二三四五", encoding="utf-8")
+    (tmp_path / "b.txt").write_text("一二三\n四五六", encoding="utf-8")
+
+    timeline = plan(tmp_path, TWO_SCENES)
+
+    assert timeline.cues[0].text == "一二三四五"
+    assert timeline.cues[0].end == pytest.approx(2.5)
+
+
+DIAGRAM_SCENES = (
+    Scene("a.txt", (Shot(diagram="core-flow.svg"),)),
+    Scene("b.txt", (Shot(still="01-vendor-sign-in.png"), Shot(still="02-vendor-qr-code.png"))),
+)
+
+
+@pytest.fixture
+def inputs(tmp_path: Path) -> dict[str, Path]:
+    """A complete set of inputs for DIAGRAM_SCENES; tests take pieces away."""
+    folders = {name: tmp_path / name for name in ("stills", "diagrams", "narration")}
+    for folder in folders.values():
+        folder.mkdir()
+    (folders["stills"] / "01-vendor-sign-in.png").write_bytes(b"png")
+    (folders["stills"] / "02-vendor-qr-code.png").write_bytes(b"png")
+    (folders["diagrams"] / "core-flow.svg").write_text("<svg/>")
+    (folders["narration"] / "a.txt").write_text("流程圖", encoding="utf-8")
+    (folders["narration"] / "b.txt").write_text("登入\n發號碼牌", encoding="utf-8")
+    return folders
+
+
+def problems(inputs: dict[str, Path]) -> list[str]:
+    return input_problems(inputs["stills"], inputs["diagrams"], inputs["narration"], DIAGRAM_SCENES)
+
+
+def test_complete_inputs_have_no_problems(inputs):
+    assert problems(inputs) == []
+
+
+def test_a_missing_still_is_named_with_the_command_that_makes_it(inputs):
+    (inputs["stills"] / "02-vendor-qr-code.png").unlink()
+    [problem] = problems(inputs)
+    assert "02-vendor-qr-code.png" in problem
+    assert "uv run --group stills stills" in problem
+
+
+def test_an_empty_still_counts_as_missing(inputs):
+    (inputs["stills"] / "01-vendor-sign-in.png").write_bytes(b"")
+    [problem] = problems(inputs)
+    assert "01-vendor-sign-in.png" in problem
+
+
+def test_a_missing_diagram_is_named(inputs):
+    (inputs["diagrams"] / "core-flow.svg").unlink()
+    [problem] = problems(inputs)
+    assert "core-flow.svg" in problem
+
+
+def test_a_missing_or_blank_narration_file_is_named(inputs):
+    (inputs["narration"] / "a.txt").unlink()
+    (inputs["narration"] / "b.txt").write_text("\n  \n", encoding="utf-8")
+    found = problems(inputs)
+    assert len(found) == 2
+    assert "a.txt" in found[0]
+    assert "b.txt" in found[1]
+
+
+def test_a_scene_needs_a_subtitle_line_for_each_of_its_shots(inputs):
+    (inputs["narration"] / "b.txt").write_text("只有一行", encoding="utf-8")
+    [problem] = problems(inputs)
+    assert "b.txt" in problem
+    assert "2" in problem
+
+
+MIB = 1024 * 1024
+
+
+def test_a_four_minute_silent_video_under_25_mib_passes():
+    assert output_problems(size_bytes=12 * MIB, seconds=240, has_audio=False) == []
+
+
+def test_exactly_25_mib_passes_and_one_byte_more_fails():
+    assert output_problems(size_bytes=25 * MIB, seconds=240, has_audio=False) == []
+    [problem] = output_problems(size_bytes=25 * MIB + 1, seconds=240, has_audio=False)
+    assert "25 MiB" in problem
+
+
+def test_shorter_than_3_minutes_fails_and_3_minutes_passes():
+    assert output_problems(size_bytes=MIB, seconds=180, has_audio=False) == []
+    [problem] = output_problems(size_bytes=MIB, seconds=179.9, has_audio=False)
+    assert "3" in problem and "179.9" in problem
+
+
+def test_longer_than_5_minutes_fails_and_5_minutes_passes():
+    assert output_problems(size_bytes=MIB, seconds=300, has_audio=False) == []
+    [problem] = output_problems(size_bytes=MIB, seconds=300.5, has_audio=False)
+    assert "5" in problem and "300.5" in problem
+
+
+def test_an_audio_track_fails_because_the_video_is_silent():
+    [problem] = output_problems(size_bytes=MIB, seconds=240, has_audio=True)
+    assert "audio" in problem
+
+
+def test_every_problem_is_reported_at_once():
+    assert len(output_problems(size_bytes=30 * MIB, seconds=400, has_audio=True)) == 3
