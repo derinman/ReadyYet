@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import Wordmark from "../Wordmark";
 import aiAndSecurity from "../../../docs/ai-and-security.md?raw";
 import proposal from "../../../docs/proposal.md?raw";
@@ -63,26 +63,34 @@ const LINKS = [
   { label: "API 文件", href: "/docs", note: "Swagger 互動文件，不開前端也能把號碼牌流程從頭跑一遍。" },
 ];
 
+// Each section is labelled by its own heading, so it is a named region.
 function Section({ id, title, children }: { id?: string; title: string; children: ReactNode }) {
+  const headingId = useId();
   return (
-    <section id={id} className="mx-auto max-w-3xl scroll-mt-4 px-6 py-12">
-      <h2 className="mb-6 text-xl font-bold">{title}</h2>
+    <section id={id} aria-labelledby={headingId} className="mx-auto max-w-3xl scroll-mt-4 px-6 py-12">
+      <h2 id={headingId} className="mb-6 text-xl font-bold">
+        {title}
+      </h2>
       {children}
     </section>
   );
 }
 
-/** A 評審導覽 sub-heading: the deliverable letter, then its Chinese name. */
-function GuideHeading({ letter, children }: { letter?: string; children: ReactNode }) {
+/** One part of 評審導覽, headed by the deliverable letter, then its Chinese name. */
+function GuidePart({ letter, title, children }: { letter?: string; title: string; children: ReactNode }) {
+  const headingId = useId();
   return (
-    <h3 className="mt-12 mb-4 text-lg font-bold">
-      {letter && (
-        <>
-          <span className="text-amber-400">{letter}</span>{" "}
-        </>
-      )}
+    <section aria-labelledby={headingId}>
+      <h3 id={headingId} className="mt-12 mb-4 text-lg font-bold">
+        {letter && (
+          <>
+            <span className="text-amber-400">{letter}</span>{" "}
+          </>
+        )}
+        {title}
+      </h3>
       {children}
-    </h3>
+    </section>
   );
 }
 
@@ -188,42 +196,47 @@ export default function LandingPage() {
           <h2 className="text-2xl font-bold">評審導覽</h2>
           <p className="mt-2 text-neutral-400">以下依繳交項目 A 到 D 排列。建議先花一分鐘親自試用。</p>
 
-          <GuideHeading>親自試用</GuideHeading>
-          <ol className="list-decimal space-y-2 pl-6">
-            {TRY_STEPS.map((step) => (
-              <li key={step}>{step}</li>
-            ))}
-          </ol>
-          <p className="mt-3 text-sm text-neutral-400">
-            同一個網路連續輸錯 5 次密碼，會被暫時鎖住一陣子；如果同事剛好打錯，稍等一下再試就好。
-          </p>
+          <GuidePart title="親自試用">
+            <ol className="list-decimal space-y-2 pl-6">
+              {TRY_STEPS.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+            <p className="mt-3 text-sm text-neutral-400">
+              同一個網路連續輸錯 5 次密碼，會被暫時鎖住一陣子；如果同事剛好打錯，稍等一下再試就好。
+            </p>
+          </GuidePart>
 
-          <GuideHeading letter="A">產品提案</GuideHeading>
-          <MarkdownDocument source={proposal} />
+          <GuidePart letter="A" title="產品提案">
+            <MarkdownDocument source={proposal} />
+          </GuidePart>
 
-          <GuideHeading letter="B">程式碼與文件</GuideHeading>
-          <ul className="space-y-3">
-            {LINKS.map((link) => (
-              <li key={link.label}>
-                <a href={link.href} className="font-semibold underline">
-                  {link.label}
-                </a>
-                <span className="ml-2 text-sm text-neutral-400">{link.note}</span>
-              </li>
-            ))}
-          </ul>
+          <GuidePart letter="B" title="程式碼與文件">
+            <ul className="space-y-3">
+              {LINKS.map((link) => (
+                <li key={link.label}>
+                  <a href={link.href} className="font-semibold underline">
+                    {link.label}
+                  </a>
+                  <span className="ml-2 text-sm text-neutral-400">{link.note}</span>
+                </li>
+              ))}
+            </ul>
+          </GuidePart>
 
-          <GuideHeading letter="C">AI 使用與資安紀錄</GuideHeading>
-          <Diagram {...SECURITY_DIAGRAM} />
-          <MarkdownDocument source={aiAndSecurity} />
+          <GuidePart letter="C" title="AI 使用與資安紀錄">
+            <Diagram {...SECURITY_DIAGRAM} />
+            <MarkdownDocument source={aiAndSecurity} />
+          </GuidePart>
 
-          <GuideHeading letter="D">成果展示</GuideHeading>
-          <p>
-            影片就在頁面上方，
-            <a href="#video" className="underline">
-              回到影片 ↑
-            </a>
-          </p>
+          <GuidePart letter="D" title="成果展示">
+            <p>
+              影片就在頁面上方，
+              <a href="#video" className="underline">
+                回到影片 ↑
+              </a>
+            </p>
+          </GuidePart>
         </div>
       </section>
     </main>

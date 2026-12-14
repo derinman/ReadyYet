@@ -7,25 +7,17 @@ import { renderApp } from "./test/renderApp";
 // Deliverables A and C on "/" (RY_25): the proposal and the AI and security
 // record are rendered from two Markdown documents in the repo's docs/.
 
-// Everything between a 評審導覽 heading and the next one: the part of the
-// page that belongs to that deliverable.
+// The part of 評審導覽 that belongs to one deliverable, named by its heading.
 function deliverable(name: string): HTMLElement {
-  const heading = screen.getByRole("heading", { level: 3, name });
-  const part = document.createElement("div");
-  for (
-    let node = heading.nextElementSibling;
-    node && node.tagName !== "H3";
-    node = node.nextElementSibling
-  ) {
-    part.appendChild(node.cloneNode(true));
-  }
-  return part;
+  return screen.getByRole("region", { name });
 }
 
+// The headings inside a deliverable, below its own.
 function headingsIn(part: HTMLElement): string[] {
-  return [...part.querySelectorAll("h1, h2, h3, h4, h5, h6")].map(
-    (h) => h.textContent?.trim() ?? "",
-  );
+  return within(part)
+    .getAllByRole("heading")
+    .slice(1)
+    .map((h) => h.textContent?.trim() ?? "");
 }
 
 test("A 產品提案 shows the proposal's Q1–Q5 and 參考資料 headings", () => {
@@ -41,9 +33,12 @@ test("a 【假設】 marker in the proposal shows as a 假設 badge, not as the 
   renderApp("/");
   const proposal = deliverable("A 產品提案");
   expect(proposal.textContent).not.toContain("【假設】");
-  const badges = within(proposal).getAllByText("假設", { selector: "span" });
-  expect(badges.length).toBeGreaterThan(0);
-  expect(badges[0].parentElement?.textContent).not.toBe("假設");
+  // The badge is its own element, with only 假設 in it, inside a sentence.
+  const [badge] = within(proposal).getAllByText("假設");
+  const sentence = within(proposal)
+    .getAllByText(/\S/)
+    .find((text) => text !== badge && text.contains(badge));
+  expect(sentence?.textContent).toMatch(/^假設\S/);
 });
 
 test("links in the proposal's Markdown render as links", () => {

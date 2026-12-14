@@ -112,9 +112,11 @@ test("B 程式碼與文件 links 原始碼 to GitHub, 工作看板 to Trello and
 
 test("the 工作看板 link explains why the Trello board is in English", () => {
   renderApp("/");
-  const item = screen.getByRole("link", { name: "工作看板" }).closest("li")!;
-  expect(item.textContent).toMatch(/英文/);
-  expect(item.textContent).toMatch(/原始紀錄/);
+  const links = within(screen.getByRole("region", { name: "B 程式碼與文件" }));
+  const item = links
+    .getAllByRole("listitem")
+    .find((li) => within(li).queryByRole("link", { name: "工作看板" }))!;
+  expect(within(item).getByText(/英文.*原始紀錄/)).toBeTruthy();
 });
 
 test("the video slot plays the site's own demo video in a plain <video> with controls", () => {
@@ -142,11 +144,8 @@ test("when the demo video can't load, the slot shows a Chinese placeholder inste
 
 test("怎麼運作 shows a screenshot of the real app for each of its three steps", () => {
   renderApp("/");
-  const steps = screen
-    .getByRole("heading", { level: 2, name: "怎麼運作" })
-    .closest("section")!
-    .querySelector("ol")!;
-  const shots = within(steps)
+  const steps = within(screen.getByRole("region", { name: "怎麼運作" }));
+  const shots = steps
     .getAllByRole("listitem")
     .map((step) => within(step).getByRole("img"));
   expect(shots.map((img) => img.getAttribute("src"))).toEqual([
@@ -155,44 +154,38 @@ test("怎麼運作 shows a screenshot of the real app for each of its three step
     "/screens/06-board-ready.webp",
   ]);
   for (const img of shots) expect(img.getAttribute("alt")).toMatch(/[\u4e00-\u9fff]/);
-  expect(within(steps).queryByText("截圖準備中")).toBeNull();
+  expect(steps.queryByText("截圖準備中")).toBeNull();
 });
 
 test("親自試用 lists four try-it steps and warns about the 5-wrong-passwords lockout", () => {
   renderApp("/");
-  const steps = screen
-    .getByRole("heading", { name: "親自試用" })
-    .nextElementSibling as HTMLElement;
-  expect(within(steps).getAllByRole("listitem")).toHaveLength(4);
-  expect(within(steps).getByText(/評審試用攤/)).toBeTruthy();
-  expect(screen.getByText(/連續輸錯 5 次密碼/)).toBeTruthy();
+  const tryIt = within(screen.getByRole("region", { name: "親自試用" }));
+  expect(tryIt.getAllByRole("listitem")).toHaveLength(4);
+  expect(tryIt.getByText(/評審試用攤/)).toBeTruthy();
+  expect(tryIt.getByText(/連續輸錯 5 次密碼/)).toBeTruthy();
 });
 
 test("給誰用 covers 主辦單位, 攤商 and 顧客, with pricing marked 假設", () => {
   renderApp("/");
-  const section = screen
-    .getByRole("heading", { level: 2, name: "給誰用" })
-    .closest("section")!;
+  const section = within(screen.getByRole("region", { name: "給誰用" }));
   for (const who of ["主辦單位", "攤商", "顧客"]) {
-    expect(within(section).getByRole("heading", { name: who })).toBeTruthy();
+    expect(section.getByRole("heading", { name: who })).toBeTruthy();
   }
-  const badge = within(section).getByText("假設");
-  expect(badge.parentElement?.textContent).toMatch(/付費/);
+  const pricing = section.getByText(/由主辦單位按場次付費/);
+  expect(within(pricing).getByText("假設")).toBeTruthy();
 });
 
 test("怎麼運作 shows the core flow diagram, described in Chinese", () => {
   renderApp("/");
-  const how = screen
-    .getByRole("heading", { level: 2, name: "怎麼運作" })
-    .closest("section")!;
+  const how = screen.getByRole("region", { name: "怎麼運作" });
   const diagram = within(how).getByRole("img", { name: /攤商.*認領.*我的號碼牌.*可取餐/ });
   expect(diagram.getAttribute("src")).toBe("/diagrams/core-flow.svg");
 });
 
 test("C AI 使用與資安紀錄 opens with the security diagram, described in Chinese", () => {
   renderApp("/");
-  const heading = screen.getByRole("heading", { name: "C AI 使用與資安紀錄" });
-  const diagram = screen.getByRole("img", { name: /資安.*我的號碼牌.*認領.*攤商.*密碼/ });
-  expect(diagram.getAttribute("src")).toBe("/diagrams/security.svg");
-  expectInOrder([heading, diagram, screen.getByRole("heading", { name: "D 成果展示" })]);
+  const record = within(screen.getByRole("region", { name: "C AI 使用與資安紀錄" }));
+  const [first] = record.getAllByRole("img");
+  expect(first).toHaveProperty("alt", expect.stringMatching(/資安.*我的號碼牌.*認領.*攤商.*密碼/));
+  expect(first.getAttribute("src")).toBe("/diagrams/security.svg");
 });

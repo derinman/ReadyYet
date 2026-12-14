@@ -1,5 +1,5 @@
 import { Marked } from "marked";
-import { ASSUMPTION_BADGE_CLASS } from "./AssumptionBadge";
+import { ASSUMPTION_BADGE_HTML } from "./AssumptionBadge";
 
 // Renders one of the repo's Markdown documents (docs/*.md, imported with
 // ?raw at build time) inside a 評審導覽 section. The document's own "# title"
@@ -21,11 +21,9 @@ const marked = new Marked({
   },
 });
 
-const BADGE = `<span class="${ASSUMPTION_BADGE_CLASS}">假設</span>`;
-
 function toHtml(markdown: string): string {
   const html = marked.parse(markdown) as string;
-  return html.split("【假設】").join(BADGE);
+  return html.split("【假設】").join(ASSUMPTION_BADGE_HTML);
 }
 
 const PROSE = [
