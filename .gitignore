@@ -24,3 +24,8 @@ seed-d1.sql
 # The built demo video (uv run --group stills video) and its copy in the front end
 /video/build/
 /frontend/public/video/
+
+# The video's voice: edge-tts audio cached by line text, voice and speed, and the
+# voice samples for choosing by ear (uv run --group stills voice-samples)
+/video/voice-cache/
+/video/voice-samples/

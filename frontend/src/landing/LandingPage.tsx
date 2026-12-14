@@ -24,7 +24,7 @@ const HOW_STEPS = [
   },
   {
     title: "餐好了，手機叫你",
-    body: "攤商按「可取餐」，顧客的手機立刻震動、響提示音。",
+    body: "攤商按「可取餐」，幾秒內顧客的手機就會震動、響起提示音。",
     shot: { src: "/screens/06-board-ready.webp", alt: "顧客的「我的號碼牌」：評審試用攤 1 號，可取餐" },
   },
 ];
@@ -45,9 +45,9 @@ const SECURITY_DIAGRAM = {
 };
 
 const AUDIENCES = [
-  { who: "主辦單位", body: "攤位前不再擠成一團，動線順了，客人逛得久，整場市集的口碑也跟著好。" },
-  { who: "攤商", body: "不用添購新設備，一支手機或平板就能發號碼牌；現金、LINE Pay 照收，收錢方式不必改。" },
-  { who: "顧客", body: "點完餐就去逛，不必守在攤位前；所有號碼牌集中在同一頁，還有地圖帶你走回攤位取餐。" },
+  { who: "主辦單位", body: "攤位前比較不會擠成一團，走道順了，顧客逛得也舒服；付一筆費用全場攤商都能用，不必每攤自己買呼叫器。" },
+  { who: "攤商", body: "不用一直停下來回答「好了沒」、喊號喊到沒聲音，也不用收牌、洗牌；一支手機或平板就能發號碼牌，現金、LINE Pay 照收。" },
+  { who: "顧客", body: "點完餐就去逛，不必守在攤位前；好幾攤的號碼牌都在同一頁，好了再照地圖走回去拿。" },
 ];
 
 const TRY_STEPS = [
@@ -139,7 +139,7 @@ export default function LandingPage() {
           餐好了，手機會叫你
         </p>
         <p className="mt-4 leading-relaxed text-neutral-300">
-          市集裡不必再守在攤位前、一直探頭問「好了沒」。攤商按一下就發出號碼牌，顧客用手機相機掃描，餐點做好手機就會提醒。
+          在市集裡，不必再守在攤位前、一直探頭問「好了沒」。攤商按一下「＋」就發出號碼牌，顧客用手機相機一掃就認領，不用下載 App；餐點好了，手機會震動提醒。
         </p>
         <div className="mt-8 flex flex-wrap gap-3">
           <a href="/vendor" className="rounded-lg bg-amber-400 px-5 py-3 font-semibold text-black">
@@ -187,7 +187,7 @@ export default function LandingPage() {
         </div>
         <p className="mt-6 text-sm text-neutral-300">
           <AssumptionBadge />
-          由主辦單位按場次付費，攤商和顧客完全免費；實際價格要先跟幾位主辦單位談過才定得下來。
+          由主辦單位按場次付費，攤商和顧客完全免費。第一場免費試辦，之後每個市集日約 3,000 元、最多 30 攤；實際價格要先跟幾位主辦單位談過才定得下來。
         </p>
       </Section>
 
@@ -203,7 +203,7 @@ export default function LandingPage() {
               ))}
             </ol>
             <p className="mt-3 text-sm text-neutral-400">
-              同一個網路連續輸錯 5 次密碼，就要等一陣子才能再登入；如果同事剛好打錯，稍等一下再試就好。
+              同一個網路連續輸錯 5 次密碼，最多要等 10 分鐘才能再登入；如果同事剛好打錯，稍等一下再試就好。
             </p>
           </GuidePart>
 

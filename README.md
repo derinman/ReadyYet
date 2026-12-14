@@ -1,5 +1,7 @@
 # 好了沒 ReadyYet
 
+應徵：後端工程師
+
 在夜市、音樂祭美食區或市集，Customer 點餐後拿到一張油膩的號碼牌，只能走回攤位問「好了沒」。ReadyYet 把號碼牌換成 Ticket：Vendor 在手機按「+」產生一次性的 QR code，Customer 用手機相機掃描（Claim），不用裝 App、不用註冊。之後 Customer 的 Board 會在同一頁顯示他在這個 Market 裡所有 Vendor 的 Ticket（攤名、號碼、狀態）與一張 Map；Vendor 標記「可取餐」後，Board 在幾秒內顯示，並震動、發出聲音。ReadyYet 不碰餐點與付款，Vendor 照常收現金、LINE Pay。
 
 **線上展示**：<https://readyyet.yiminman.com>。網站首頁 `/` 就是評審的入口：上半部是給主辦單位和攤商看的產品介紹，往下是「評審導覽」，依繳交項目 A 到 D 排好（A 產品提案、B 程式碼與文件、C AI 使用與資安紀錄、D 成果展示影片）；頁面最上方的「評審請由此 ↓」會直接跳到評審導覽。攤商畫面在 [/vendor](https://readyyet.yiminman.com/vendor)，API 文件在 [/docs](https://readyyet.yiminman.com/docs)。
@@ -24,6 +26,7 @@
 | 執行前端測試（先在 `frontend/` 執行 `npm install`） | `cd frontend && npm test` |
 | 從真的 App 截出影片用的畫面（見「影片用的截圖」） | `uv run --group stills stills` |
 | 用截圖、圖表和字幕檔建置示範影片（見「示範影片」） | `uv run --group stills video` |
+| 存下三種旁白聲音的 10 秒試聽檔（見「旁白」） | `uv run --group stills voice-samples` |
 
 第一次請先 `uv run seed` 再 `uv run serve`（沒有資料庫時 `serve` 會提示先 seed）。啟動後：
 
@@ -59,11 +62,11 @@ Seeded ./readyyet.db: Market 1, 6 Vendors
 
 ### 測試結果
 
-`uv run pytest`（2026-12-14 在本機執行）：**157 passed**，約 19 秒。
+`uv run pytest`（2026-12-14 在本機執行）：**171 passed**，約 20 秒。
 
-`npm test`（在 `frontend/`，2026-12-14 在本機執行）：**50 passed**，不到 1 秒（Vitest + happy-dom）。
+`npm test`（在 `frontend/`，2026-12-14 在本機執行）：**56 passed**，不到 1 秒（Vitest + happy-dom）。
 
-測試有兩個接縫。後端是 HTTP API：pytest 對 FastAPI app 送真正的 HTTP 請求，每個測試用一個新的、已 seed 的 SQLite，只檢查用戶端看得到的東西（狀態碼、回應內容、cookie），不查資料表、不呼叫內部函式。測試檔在 `tests/`，涵蓋：完整流程、號碼分配（從 1 開始、999 之後回到 1、跳過還在用的號碼、05:00 換日、00:30 仍算前一個 Market day、同時發號不重複、999 個號碼都在用時回 409）、所有不允許的狀態轉換回 409 且 Ticket 不變、四項安全風險（見下方）、Claim 次數限制、登入次數限制、錯誤格式與 422、log 不含祕密、Swagger 與 OpenAPI，以及「評審試用攤」（本機 seed 與 D1 seed 各跑一次：用設定的或印出的密碼登入、發號並走完流程、Map 上有它的 pin、動別人的 Ticket 回 403、密碼不出現在 log），以及影片截圖的固定檔名與缺圖檢查（`tests/test_stills.py`，不開瀏覽器），還有示範影片的時間計算（含字幕檔的 `# 秒數: N`）、幕的順序、字型選擇、材料與成品檢查（`tests/test_video_build.py`，不需要 ffmpeg）。
+測試有兩個接縫。後端是 HTTP API：pytest 對 FastAPI app 送真正的 HTTP 請求，每個測試用一個新的、已 seed 的 SQLite，只檢查用戶端看得到的東西（狀態碼、回應內容、cookie），不查資料表、不呼叫內部函式。測試檔在 `tests/`，涵蓋：完整流程、號碼分配（從 1 開始、999 之後回到 1、跳過還在用的號碼、05:00 換日、00:30 仍算前一個 Market day、同時發號不重複、999 個號碼都在用時回 409）、所有不允許的狀態轉換回 409 且 Ticket 不變、四項安全風險（見下方）、Claim 次數限制、登入次數限制、錯誤格式與 422、log 不含祕密、Swagger 與 OpenAPI，以及「評審試用攤」（本機 seed 與 D1 seed 各跑一次：用設定的或印出的密碼登入、發號並走完流程、Map 上有它的 pin、動別人的 Ticket 回 403、密碼不出現在 log），以及影片截圖的固定檔名與缺圖檢查（`tests/test_stills.py`，不開瀏覽器），還有示範影片依旁白計算的時間（含字幕檔的 `# 秒數: N`）、旁白快取的鍵、背景音樂的混音設定、幕的順序、字型選擇、材料與成品（含音軌）檢查（`tests/test_video_build.py`，不需要 ffmpeg）。
 
 前端是整個 App：`frontend/src/test/renderApp.tsx` 在某個網址 render 整個 App（和瀏覽器載入 `index.html` 後一樣），只把 `fetch` 換成預先設定的 API 回應，從畫面上看得到的文字與角色檢查結果，不測個別元件。測試檔在 `frontend/src/` 下的 `*.test.tsx`，涵蓋：首頁（各區塊的順序、「評審請由此」跳轉、各個連結、影片區塊用一般的 `<video>` 播放網站自己的 `/video/readyyet-demo.mp4`，影片載入失敗時改顯示中文提示、「怎麼運作」三個步驟各有一張截圖、從 `docs/proposal.md` 與 `docs/ai-and-security.md` 顯示的產品提案與 AI 使用與資安紀錄（標題、風險表、【假設】顯示成「假設」標籤），以及標題、按鈕與連結文字不用英文；內文可以出現英文）、Claim 頁的各種失敗訊息、Board、Vendor 畫面，以及這些畫面上沒有英文。
 
@@ -111,7 +114,7 @@ uv run --group stills stills <資料夾>    # 存到別的資料夾
 
 ## 示範影片
 
-首頁最上方播放的示範影片（繳交項目 D）是用指令建置出來的，不是剪輯軟體剪的。影片沒有聲音，也沒有配樂，字幕直接燒進畫面，所以下載下來、在別的播放器打開也看得到字幕。要修改字幕或換畫面，改完重跑指令就好，不必重新剪片。
+首頁最上方播放的示範影片（繳交項目 D）是用指令建置出來的，不是剪輯軟體剪的。影片有台灣華語的旁白，由 edge-tts 一句一句念出來，念的就是畫面上那句字幕，底下墊著一首很小聲的背景音樂（見「背景音樂」）。字幕也照樣燒進畫面，所以關掉聲音，或下載下來用別的播放器打開，都看得到字幕。要修改字幕或換畫面，改完重跑指令就好，旁白會跟著重念，不必重新剪片。
 
 重新建置（先截圖，再建影片）：
 
@@ -125,19 +128,21 @@ uv run --group stills video    # 用截圖、圖表和字幕檔建置影片
 需要：
 
 - 上一節的截圖，以及截圖需要的一切（uv、Node.js 與 npm、`playwright install chromium` 裝好的 Chromium）。`video` 本身不需要另外啟動伺服器，`stills` 會自己 seed 一個暫存資料庫、自己啟動 App。
-- [ffmpeg](https://ffmpeg.org/) 與 ffprobe，要有 libx264 與 libass（Ubuntu 的 `apt install ffmpeg` 就有）。
+- [ffmpeg](https://ffmpeg.org/) 與 ffprobe，要有 libx264、libass 與 AAC 編碼（Ubuntu 的 `apt install ffmpeg` 就有）。
+- [edge-tts](https://github.com/rany2/edge-tts)：用微軟的台灣華語語音念旁白，不用帳號也不用 API key。它跟 Playwright 一樣放在 `stills` dependency group，`uv run --group stills` 會自動安裝。第一次建置要連網，之後字幕沒改的句子都從快取拿，不必連網（見「旁白」）。
 - 字型 Noto Sans CJK TC 或 Noto Sans TC，兩套都可以（Ubuntu：`apt install fonts-noto-cjk` 會裝 Noto Sans CJK TC；Google Fonts 下載的是 Noto Sans TC）。兩套都有時用 Noto Sans CJK TC。字幕、字卡與圖表裡的中文都用找到的這套字型；兩套都找不到時指令會直接停下。
 
 它會做這些事：
 
-1. 檢查材料：每一幕要用的截圖、`frontend/public/diagrams/` 的兩張圖（首頁也用同樣這兩張），以及每一幕的字幕檔。少了任何一個就停下，並列出缺了什麼。
-2. 計算時間：每一幕在畫面上停留「字幕字數 ÷ 5 秒，再加 1.5 秒」（空白、換行不算字），字幕檔用 `# 秒數: N` 指定了秒數的幕除外；同一幕裡的每句字幕依字數分配時間，這一幕的幾張畫面再依序平分這些字幕。
-3. 用 Chromium 把每個畫面排成 1920×1080：手機截圖是直的，所以放在畫面中間、等比例縮小，不會變形；圖表與字卡也一樣大小。
-4. 用 ffmpeg 把字幕（白字黑邊，用上面找到的字型）燒進畫面，輸出 1080p、H.264、沒有音軌的 mp4。
-5. 檢查成品：超過 25 MiB（Cloudflare Workers 單一靜態檔案的上限）、短於 3 分鐘或長於 5 分鐘、或有音軌，就以非 0 結束並說明原因，也不會複製到前端。
-6. 通過檢查後，存成 `video/build/readyyet-demo.mp4`，並複製一份到 `frontend/public/video/readyyet-demo.mp4`。之後 `npm run build`（`uv run serve` 也會先建置前端）就會把它放進 `frontend/dist/`，首頁在 `/video/readyyet-demo.mp4` 播放。這兩個檔案都在 `.gitignore` 裡，repo 只存做法，不存影片。
+1. 檢查材料：每一幕要用的截圖、`frontend/public/diagrams/` 的兩張圖（首頁也用同樣這兩張）、每一幕的字幕檔，以及 `video/music/` 裡的背景音樂。少了任何一個就停下，並列出缺了什麼。
+2. 念旁白：每句字幕交給 edge-tts 念一次，存進快取；快取裡已經有的句子就不再連網。有任何一句念不出來，指令就停下，並說出是哪一句、在哪個字幕檔，絕不會用靜音代替。
+3. 計算時間：每句字幕停留的時間，是那句旁白的長度再加 0.3 秒停頓，一幕的長度就是這些加起來；這一幕的幾張畫面再依序平分這些字幕。字幕檔用 `# 秒數: N` 指定了秒數的幕，見下方「字幕檔的寫法」。
+4. 用 Chromium 把每個畫面排成 1920×1080：手機截圖是直的，所以放在畫面中間、等比例縮小，不會變形；圖表與字卡也一樣大小。
+5. 把每句旁白放在它那句字幕出現的時間點，接成一條音軌，再把 `video/music/` 的背景音樂墊在底下（見「背景音樂」）；接著用 ffmpeg 把字幕（白字黑邊，用上面找到的字型）燒進畫面，輸出 1080p、H.264、帶一條 AAC 音軌的 mp4。
+6. 檢查成品：超過 25 MiB（Cloudflare Workers 單一靜態檔案的上限）、短於 3 分鐘或長於 5 分鐘、或不是剛好一條音軌，就以非 0 結束並說明原因，也不會複製到前端。
+7. 通過檢查後，存成 `video/build/readyyet-demo.mp4`，並複製一份到 `frontend/public/video/readyyet-demo.mp4`。之後 `npm run build`（`uv run serve` 也會先建置前端）就會把它放進 `frontend/dist/`，首頁在 `/video/readyyet-demo.mp4` 播放。這兩個檔案都在 `.gitignore` 裡，repo 只存做法，不存影片。
 
-2026-12-14 在本機建置的結果：7 幕、43 句字幕，長 234.3 秒（3 分 54.3 秒），2.9 MiB，ffprobe 只看到一個 1920×1080 的 H.264 影像串流，沒有音軌。
+2026-12-14 在本機建置的結果（定稿字幕，曉臻、語速 +13%，背景音樂 Softly）：7 幕、32 句字幕，長 185.7 秒（3 分 5.7 秒），5.5 MiB，ffprobe 看到一個 1920×1080 的 H.264 影像串流和一條 AAC 音軌（立體聲、48 kHz）。旁白的響度是 -19.0 LUFS，音樂壓到比旁白低 19 dB；混進音樂後整條音軌仍是 -19.0 LUFS，聽起來還是以旁白為主。字幕沒改時再建一次，完全不用連網。
 
 **字幕檔**在 `video/narration/`，一幕一個檔案，依序是：
 
@@ -155,12 +160,26 @@ uv run --group stills video    # 用截圖、圖表和字幕檔建置影片
 
 - 一行就是一句字幕；空行不算。一句字幕超過 28 個字時，會在接近中間的標點後面自動換成兩行，所以一句最好不要超過兩行的長度（大約 50 個字）。
 - 以 `#` 開頭的行是備註，不會出現在影片裡，也不算時間。
-- 一幕有幾張畫面，字幕就至少要有幾句，畫面依序平分字幕；例如正常流程有 5 張截圖、10 句字幕，每張截圖配 2 句。
-- 改了字幕，那一幕的長度會跟著字數改變。想讓某一幕固定停留幾秒，就在那一幕的字幕檔裡加一行 `# 秒數: 20`（冒號全形、半形都可以，也可以寫小數）。這一行跟其他 `#` 備註一樣不會出現在影片裡，這一幕的字幕就在這段時間裡依字數分配；`秒數` 後面不是數字時，指令會在開始建置前停下並指出是哪個檔案。
+- 一幕有幾張畫面，字幕就至少要有幾句，畫面依序平分字幕；例如錯誤流程有 2 張截圖、4 句字幕，每張截圖配 2 句。
+- 旁白念的就是字幕本身，沒有另外的念稿。哪一句念起來怪，就改那句字幕的寫法。
+- 改了字幕，那一幕的長度會跟著旁白改變。想讓某一幕停留久一點，就在那一幕的字幕檔裡加一行 `# 秒數: 20`（冒號全形、半形都可以，也可以寫小數）。這一行跟其他 `#` 備註一樣不會出現在影片裡；旁白念完後多出來的時間，依比例分給這一幕的每一句。秒數比這一幕的旁白還短時，指令會停下，說出是哪個檔案、旁白需要幾秒，不會把旁白切掉；`秒數` 後面不是數字時，指令也會在開始建置前停下並指出是哪個檔案。
+- 舊的算法（每 5 個字 1 秒，再加 1.5 秒）只用在沒有旁白的幕；現在每一幕都有旁白，所以建置時用不到。
 - 幕的順序、每一幕用哪些畫面、字卡上的文字，都在 `src/readyyet/video/build.py` 的 `SCENES` 裡。
-- 現在的字幕是暫定稿，作者會在 RY_29 重寫；改完記得重跑上面兩個指令，確認總長度仍在 3 到 5 分鐘之間。
+- 改完字幕記得重跑上面兩個指令，確認總長度仍在 3 到 5 分鐘之間。
 
-`tests/test_video_build.py` 測試不需要 ffmpeg 和瀏覽器的部分：每一幕的時間怎麼算（包括 `# 秒數: N`）、用哪一套字型、幕的順序與每一幕用到的畫面、缺材料時的訊息，以及成品的大小、長度、音軌檢查。實際的畫面和編碼不在 `pytest` 裡，每次建置時，指令會用 ffprobe 自己檢查成品。
+`tests/test_video_build.py` 測試不需要 ffmpeg、瀏覽器和網路的部分：每一幕的時間怎麼依旁白計算（每句加 0.3 秒、`# 秒數: N` 比旁白短時停下、比旁白長時依比例拉長），沒有旁白的幕改用舊算法（每 5 個字 1 秒再加 1.5 秒，其他幕照樣依旁白計時）、一幕只有部分字句有旁白時停下，旁白快取的鍵會隨字句、聲音、語速改變，背景音樂的混音設定（比旁白低 19 dB、淡入 2 秒、淡出 3 秒、曲子比影片短時重複播放，以及資料夾裡沒有或有兩首曲子時停下），用哪一套字型、幕的順序與每一幕用到的畫面、缺材料時的訊息，以及成品的大小、長度、音軌檢查。edge-tts、實際的畫面、混音和編碼不在 `pytest` 裡，每次建置時，指令會用 ffprobe 自己檢查成品。
+
+### 旁白
+
+- **聲音**：預設是曉臻（`zh-TW-HsiaoChenNeural`），語速 `+13%`，讓整部影片落在 3 分 5 秒左右。要換聲音或語速，改 `src/readyyet/video/voice.py` 的 `VOICE` 或 `RATE`，再重跑 `uv run --group stills video`。台灣華語的其他聲音有曉雨（`zh-TW-HsiaoYuNeural`）和雲哲（`zh-TW-YunJheNeural`）。
+- **試聽**：`uv run --group stills voice-samples` 會用同一段字幕（第一幕的前三句），把曉臻、曉雨、雲哲各存成一個 10 秒的 mp3，放在 `video/voice-samples/`，聽過再決定用哪一個。
+- **快取**：每句旁白存在 `video/voice-cache/`，檔名由字句、聲音和語速算出來，三樣任何一樣改了，就是另一個檔案。所以只有改過的句子要重新連網，換回原本的聲音也不必重念。快取和試聽檔都在 `.gitignore` 裡；刪掉快取也沒關係，下次建置會重新念（要連網）。edge-tts 是非官方的服務，哪天停了，只要快取還在，同樣的字幕照樣建得出同樣的影片。
+
+### 背景音樂
+
+- **曲子**：`video/music/track.ogg`，Loyalty Freak Music 的〈Softly〉，CC0 授權（作者放棄所有著作權，公開影片可以直接用，不必標示作者）。出處、授權連結和另外三首候選曲，都記在旁邊的 `video/music/SOURCE.md`。
+- **混音**：音樂比旁白小 19 dB（建置時用 ffmpeg 量兩邊的響度再算出音量，換曲子也不必調），開頭 2 秒淡入、最後 3 秒淡出；曲子比影片短就從頭重複播放。旁白出現時音樂不會再壓低，全程同一個音量。
+- **換曲子**：換掉 `video/music/` 裡唯一的那個曲子檔（新檔取名為 `track.<副檔名>`，例如 `track.mp3`），再更新 `video/music/SOURCE.md` 裡的曲名、作者、出處與授權，就這兩件事。之後重跑 `uv run --group stills video`，不必改程式。資料夾裡只能有一個 `track.*`；一首都沒有或有兩首時，指令會在開始建置前停下。
 
 ## 用 Swagger 走完整個 Ticket 流程
 
@@ -439,12 +458,14 @@ src/readyyet/
   passwords.py   PBKDF2-SHA256 密碼雜湊
   video/stills.py `uv run --group stills stills`：用 Playwright 從真的 App 截出影片用的畫面
   video/build.py  `uv run --group stills video`：用截圖、圖表和字幕檔建置示範影片（見「示範影片」）
+  video/music.py  背景音樂：找出 video/music/ 裡的曲子，算出音量、淡入淡出與重複次數
 src/worker.py    Cloudflare Worker 進入點（wrangler.jsonc 的 main）
 frontend/        React + TypeScript + Vite + Tailwind CSS
   public/diagrams/  共用的 SVG 圖：core-flow.svg（號碼牌流程）、security.svg（四項安全風險），首頁與展示影片都用這兩張
   public/screens/   「怎麼運作」的三張截圖（從 stills/ 裁切、縮小成 360 像素寬的 WebP）
   public/video/     建置好的示範影片（gitignored，由 `uv run --group stills video` 放進來）
 video/narration/ 示範影片每一幕的字幕檔
+video/music/     示範影片的背景音樂（track.ogg）與它的出處、授權（SOURCE.md）
 tests/           pytest：對 app 送 HTTP 請求，每個測試一個新的、已 seed 的 SQLite
 ```
 

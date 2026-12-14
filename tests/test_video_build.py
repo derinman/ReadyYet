@@ -9,6 +9,7 @@ import pytest
 
 from readyyet.video.build import (
     SCENES,
+    BuildFailed,
     choose_font,
     Scene,
     Shot,
@@ -18,6 +19,8 @@ from readyyet.video.build import (
     scene_seconds,
 )
 from readyyet.video.stills import STILLS
+from readyyet.video.music import MusicMissing, music_mix, music_track
+from readyyet.video.voice import voice_cache_key
 
 
 def test_a_scene_lasts_one_second_per_five_characters_plus_one_and_a_half():
@@ -229,35 +232,40 @@ def test_a_duration_header_without_a_number_is_named(inputs):
 MIB = 1024 * 1024
 
 
-def test_a_four_minute_silent_video_under_25_mib_passes():
-    assert output_problems(size_bytes=12 * MIB, seconds=240, has_audio=False) == []
+def test_a_four_minute_video_with_one_audio_track_under_25_mib_passes():
+    assert output_problems(size_bytes=12 * MIB, seconds=240, audio_tracks=1) == []
 
 
 def test_exactly_25_mib_passes_and_one_byte_more_fails():
-    assert output_problems(size_bytes=25 * MIB, seconds=240, has_audio=False) == []
-    [problem] = output_problems(size_bytes=25 * MIB + 1, seconds=240, has_audio=False)
+    assert output_problems(size_bytes=25 * MIB, seconds=240, audio_tracks=1) == []
+    [problem] = output_problems(size_bytes=25 * MIB + 1, seconds=240, audio_tracks=1)
     assert "25 MiB" in problem
 
 
 def test_shorter_than_3_minutes_fails_and_3_minutes_passes():
-    assert output_problems(size_bytes=MIB, seconds=180, has_audio=False) == []
-    [problem] = output_problems(size_bytes=MIB, seconds=179.9, has_audio=False)
+    assert output_problems(size_bytes=MIB, seconds=180, audio_tracks=1) == []
+    [problem] = output_problems(size_bytes=MIB, seconds=179.9, audio_tracks=1)
     assert "3" in problem and "179.9" in problem
 
 
 def test_longer_than_5_minutes_fails_and_5_minutes_passes():
-    assert output_problems(size_bytes=MIB, seconds=300, has_audio=False) == []
-    [problem] = output_problems(size_bytes=MIB, seconds=300.5, has_audio=False)
+    assert output_problems(size_bytes=MIB, seconds=300, audio_tracks=1) == []
+    [problem] = output_problems(size_bytes=MIB, seconds=300.5, audio_tracks=1)
     assert "5" in problem and "300.5" in problem
 
 
-def test_an_audio_track_fails_because_the_video_is_silent():
-    [problem] = output_problems(size_bytes=MIB, seconds=240, has_audio=True)
+def test_a_video_with_no_audio_track_fails_because_it_must_have_a_voice():
+    [problem] = output_problems(size_bytes=MIB, seconds=240, audio_tracks=0)
     assert "audio" in problem
 
 
+def test_a_video_with_two_audio_tracks_fails():
+    [problem] = output_problems(size_bytes=MIB, seconds=240, audio_tracks=2)
+    assert "2 audio tracks" in problem
+
+
 def test_every_problem_is_reported_at_once():
-    assert len(output_problems(size_bytes=30 * MIB, seconds=400, has_audio=True)) == 3
+    assert len(output_problems(size_bytes=30 * MIB, seconds=400, audio_tracks=0)) == 3
 
 
 FC_LIST_CJK = "Noto Sans CJK TC,Noto Sans CJK TC Medium\nNoto Sans Mono CJK TC\nDejaVu Sans\n"
@@ -274,3 +282,138 @@ def test_the_build_also_accepts_noto_sans_tc():
 
 def test_no_traditional_chinese_noto_font_means_no_font():
     assert choose_font("DejaVu Sans\nNoto Sans Mono CJK TC\n") is None
+
+
+# --- The voice (RY_32): timing comes from each line's audio. -----------------
+
+
+def test_with_a_voice_each_cue_lasts_its_audio_plus_a_short_pause(tmp_path: Path):
+    (tmp_path / "a.txt").write_text("一二三四五\n", encoding="utf-8")
+    (tmp_path / "b.txt").write_text("一二三\n四五六七八九\n", encoding="utf-8")
+    voice = {"一二三四五": 2.0, "一二三": 1.2, "四五六七八九": 3.5}
+
+    timeline = plan(tmp_path, TWO_SCENES, voice)
+
+    # 2.0 + 0.3, then 1.2 + 0.3, then 3.5 + 0.3.
+    assert [(c.start, c.end, c.text) for c in timeline.cues] == [
+        (pytest.approx(0), pytest.approx(2.3), "一二三四五"),
+        (pytest.approx(2.3), pytest.approx(3.8), "一二三"),
+        (pytest.approx(3.8), pytest.approx(7.6), "四五六七八九"),
+    ]
+    assert timeline.seconds == pytest.approx(7.6)
+
+
+def test_a_duration_header_shorter_than_the_voice_stops_the_build(tmp_path: Path):
+    scenes = (Scene("a.txt", (Shot(card="開場"),)),)
+    (tmp_path / "a.txt").write_text("# 秒數: 4\n一二三\n四五六", encoding="utf-8")
+
+    # 2.0 + 0.3 + 2.0 + 0.3 = 4.6 s of voice does not fit in 4 s.
+    with pytest.raises(BuildFailed) as failure:
+        plan(tmp_path, scenes, {"一二三": 2.0, "四五六": 2.0})
+
+    assert "a.txt" in str(failure.value)
+    assert "4.6" in str(failure.value)
+
+
+def test_a_longer_duration_header_stretches_the_voiced_cues_in_proportion(tmp_path: Path):
+    scenes = (Scene("a.txt", (Shot(card="開場"),)),)
+    (tmp_path / "a.txt").write_text("# 秒數: 9.2\n一二三\n四五六", encoding="utf-8")
+
+    timeline = plan(tmp_path, scenes, {"一二三": 2.0, "四五六": 2.0})
+
+    assert [(c.start, c.end) for c in timeline.cues] == [
+        (pytest.approx(0), pytest.approx(4.6)),
+        (pytest.approx(4.6), pytest.approx(9.2)),
+    ]
+
+
+def test_in_a_mixed_build_a_scene_with_no_voice_falls_back_to_reading_speed(tmp_path: Path):
+    (tmp_path / "a.txt").write_text("一二三四五\n", encoding="utf-8")
+    (tmp_path / "b.txt").write_text("一二三\n四五六七八九\n", encoding="utf-8")
+
+    # Only scene a has a voice; scene b has none of its lines in it.
+    timeline = plan(tmp_path, TWO_SCENES, {"一二三四五": 2.0})
+
+    # a: 2.0 + 0.3. b: 9 characters / 5 + 1.5 = 3.3 s, shared 3 : 6.
+    assert [(c.start, c.end, c.text) for c in timeline.cues] == [
+        (pytest.approx(0), pytest.approx(2.3), "一二三四五"),
+        (pytest.approx(2.3), pytest.approx(3.4), "一二三"),
+        (pytest.approx(3.4), pytest.approx(5.6), "四五六七八九"),
+    ]
+    assert timeline.seconds == pytest.approx(5.6)
+
+
+def test_a_scene_with_only_some_lines_voiced_stops_the_build_naming_the_line(tmp_path: Path):
+    scenes = (Scene("a.txt", (Shot(card="開場"),)),)
+    (tmp_path / "a.txt").write_text("一二三\n四五六", encoding="utf-8")
+
+    with pytest.raises(BuildFailed) as failure:
+        plan(tmp_path, scenes, {"一二三": 2.0})
+
+    assert "a.txt" in str(failure.value)
+    assert "四五六" in str(failure.value)
+
+
+def test_the_voice_cache_key_changes_with_the_text_the_voice_or_the_speed():
+    key = voice_cache_key("餐好了，手機會叫你。", "zh-TW-HsiaoChenNeural", "+10%")
+
+    assert key == voice_cache_key("餐好了，手機會叫你。", "zh-TW-HsiaoChenNeural", "+10%")
+    assert key != voice_cache_key("餐好了，手機會叫你！", "zh-TW-HsiaoChenNeural", "+10%")
+    assert key != voice_cache_key("餐好了，手機會叫你。", "zh-TW-HsiaoYuNeural", "+10%")
+    assert key != voice_cache_key("餐好了，手機會叫你。", "zh-TW-HsiaoChenNeural", "+15%")
+
+
+# --- Background music (RY_35) ---------------------------------------------------
+
+
+def test_the_music_plays_19_db_below_the_voice():
+    # A voice at -16 LUFS and a track mastered at -14 LUFS: the track must come
+    # down 21 dB to sit at -35 LUFS, 19 dB under the voice.
+    mix = music_mix(video_seconds=185, track_seconds=262, voice_lufs=-16, track_lufs=-14)
+
+    assert mix.gain_db == pytest.approx(-21)
+
+
+def test_the_music_fades_in_over_2_seconds_and_out_over_the_last_3():
+    mix = music_mix(video_seconds=185, track_seconds=262, voice_lufs=-16, track_lufs=-14)
+
+    assert mix.fade_in_seconds == pytest.approx(2)
+    assert mix.fade_out_seconds == pytest.approx(3)
+    assert mix.fade_out_start == pytest.approx(182)
+
+
+def test_a_track_shorter_than_the_video_loops_until_the_video_ends():
+    # 3 × 70 s = 210 s covers a 185 s video; 2 × 70 s = 140 s does not.
+    assert music_mix(video_seconds=185, track_seconds=70, voice_lufs=-16, track_lufs=-14).plays == 3
+    assert music_mix(video_seconds=185, track_seconds=150, voice_lufs=-16, track_lufs=-14).plays == 2
+
+
+def test_a_track_as_long_as_the_video_or_longer_plays_once():
+    assert music_mix(video_seconds=185, track_seconds=262, voice_lufs=-16, track_lufs=-14).plays == 1
+    assert music_mix(video_seconds=185, track_seconds=185, voice_lufs=-16, track_lufs=-14).plays == 1
+
+
+def test_the_track_is_whichever_track_file_is_in_the_music_folder(tmp_path: Path):
+    (tmp_path / "SOURCE.md").write_text("出處與授權", encoding="utf-8")
+    (tmp_path / "track.mp3").write_bytes(b"ID3")
+
+    assert music_track(tmp_path) == tmp_path / "track.mp3"
+
+
+def test_no_track_or_an_empty_one_stops_the_build_naming_the_folder(tmp_path: Path):
+    with pytest.raises(MusicMissing) as failure:
+        music_track(tmp_path)
+    assert str(tmp_path) in str(failure.value)
+
+    (tmp_path / "track.ogg").write_bytes(b"")
+    with pytest.raises(MusicMissing):
+        music_track(tmp_path)
+
+
+def test_two_tracks_stop_the_build_because_the_choice_would_be_a_guess(tmp_path: Path):
+    (tmp_path / "track.ogg").write_bytes(b"OggS")
+    (tmp_path / "track.mp3").write_bytes(b"ID3")
+
+    with pytest.raises(MusicMissing) as failure:
+        music_track(tmp_path)
+    assert "track.mp3" in str(failure.value) and "track.ogg" in str(failure.value)

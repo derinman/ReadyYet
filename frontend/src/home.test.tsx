@@ -189,3 +189,26 @@ test("C AI 使用與資安紀錄 opens with the security diagram, described in C
   expect(first).toHaveProperty("alt", expect.stringMatching(/資安.*我的號碼牌.*認領.*攤商.*密碼/));
   expect(first.getAttribute("src")).toBe("/diagrams/security.svg");
 });
+
+// Everything a reviewer can perceive on "/": the visible text, the tab title,
+// and the alt, aria-label and title attributes (image descriptions, accessible
+// names, tooltips). Other attributes (class, href, data-*) are not read.
+function everythingOnThePage(): string {
+  const body = document.body.cloneNode(true) as HTMLElement;
+  body.querySelectorAll("script, style, template, [hidden]").forEach((el) => el.remove());
+  const described = [...body.querySelectorAll("[alt], [aria-label], [title]")].flatMap((el) =>
+    ["alt", "aria-label", "title"].map((name) => el.getAttribute(name) ?? ""),
+  );
+  return [document.title, body.textContent ?? "", ...described].join("\n");
+}
+
+test("the landing page has no 〔…〕 placeholder left anywhere", () => {
+  renderApp("/");
+  expect(everythingOnThePage()).not.toMatch(/[〔〕]/);
+});
+
+// 應徵 (the job track) goes only in the README, never on the site.
+test("the landing page never says 應徵", () => {
+  renderApp("/");
+  expect(everythingOnThePage()).not.toMatch(/應徵/);
+});

@@ -1,11 +1,14 @@
-"""`uv run --group stills video`: build the silent demo video (RY_28).
+"""`uv run --group stills video`: build the demo video (RY_28, voiced in RY_32).
 
 From the stills (`uv run --group stills stills`), the shared SVG diagrams and
 one narration file per scene, it renders a 1920×1080 frame for each shot in
-Chromium, burns the narration in as Traditional Chinese subtitles with ffmpeg,
-and writes a silent H.264 mp4. It then checks the result (size, length, no
-audio) and copies it into the front end's static files, so `npm run build` and
-the deploy include it. Both copies are gitignored.
+Chromium, has edge-tts read each narration line aloud (see voice.py; cached),
+times every scene by its voice, lays the background music from video/music/
+quietly under it (see music.py; RY_35), burns the narration in as Traditional
+Chinese subtitles with ffmpeg, and writes an H.264 mp4 with one AAC track. It
+then checks the result (size, length, one audio track) and copies it into the
+front end's static files, so `npm run build` and the deploy include it. Both
+copies are gitignored.
 
 The top half of this file is pure (scenes, timing, checks) and tested in
 tests/test_video_build.py; the bottom half drives Chromium and ffmpeg.
@@ -17,14 +20,32 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
 from readyyet.config import REPO_ROOT
 from readyyet.video.files import has_content
+from readyyet.video.music import MusicMissing, music_mix, music_track
+from readyyet.video.voice import (
+    RATE,
+    SAMPLE_SECONDS,
+    SAMPLE_VOICES,
+    SAMPLES_DIR,
+    VOICE,
+    VoiceFailed,
+    audio_seconds,
+    line_audio,
+)
+
+class BuildFailed(Exception):
+    pass
+
 
 CHARACTERS_PER_SECOND = 5
 EXTRA_SECONDS = 1.5
+# The silence after each spoken line.
+PAUSE_SECONDS = 0.3
 
 
 def scene_seconds(narration: str, override: float | None = None) -> float:
@@ -144,19 +165,43 @@ def _bad_duration_header(text: str) -> bool:
     )
 
 
-def plan(narration_dir: Path, scenes: tuple[Scene, ...] = SCENES) -> Timeline:
+def plan(
+    narration_dir: Path, scenes: tuple[Scene, ...] = SCENES, voice: Mapping[str, float] | None = None
+) -> Timeline:
     """When each subtitle cue and each shot starts and ends.
 
-    A scene's cues share its duration in proportion to their length, and its
-    shots take its cues in order, as evenly as they divide."""
+    `voice` holds each line's audio length in seconds, by its text. In a scene
+    whose lines are all in it, a cue lasts its audio plus PAUSE_SECONDS. A scene
+    with none of its lines in it (or every scene, without `voice`) lasts as long
+    as `scene_seconds` says, and its cues share that in proportion to their
+    length. A scene with only some of its lines voiced stops the build. Either
+    way a scene's shots take its cues in order, as evenly as they divide."""
+    voice = voice or {}
     cues: list[Cue] = []
     shots: list[TimedShot] = []
     clock = 0.0
     for scene in scenes:
         text = (narration_dir / scene.narration).read_text(encoding="utf-8")
         lines = narration_lines(text)
-        total = scene_seconds("".join(lines), narration_seconds(text))
-        weights = [len("".join(line.split())) for line in lines]
+        unvoiced = [line for line in lines if line not in voice]
+        if unvoiced and len(unvoiced) < len(lines):
+            raise BuildFailed(
+                f"narration {narration_dir / scene.narration} has no voice for the line 「{unvoiced[0]}」"
+            )
+        if unvoiced:
+            weights = [float(len("".join(line.split()))) for line in lines]
+            total = scene_seconds("".join(lines), narration_seconds(text))
+        else:
+            weights = [voice[line] + PAUSE_SECONDS for line in lines]
+            total = sum(weights)
+            override = narration_seconds(text)
+            if override is not None:
+                if override < total:
+                    raise BuildFailed(
+                        f"narration {narration_dir / scene.narration} sets `# 秒數: {override:g}`, but its "
+                        f"voice needs {total:.1f} s; raise the 秒數 or remove the line"
+                    )
+                total = override
         scene_cues = []
         start = clock
         for line, weight in zip(lines, weights):
@@ -214,7 +259,7 @@ MIN_SECONDS = 3 * 60
 MAX_SECONDS = 5 * 60
 
 
-def output_problems(size_bytes: int, seconds: float, has_audio: bool) -> list[str]:
+def output_problems(size_bytes: int, seconds: float, audio_tracks: int) -> list[str]:
     """What is wrong with a built video, one message each, or empty."""
     found: list[str] = []
     if size_bytes > MAX_BYTES:
@@ -225,8 +270,10 @@ def output_problems(size_bytes: int, seconds: float, has_audio: bool) -> list[st
         found.append(f"the video is {seconds:.1f} s long, shorter than 3 minutes; add narration")
     if seconds > MAX_SECONDS:
         found.append(f"the video is {seconds:.1f} s long, longer than 5 minutes; shorten the narration")
-    if has_audio:
-        found.append("the video has an audio track, but it must be silent")
+    if audio_tracks == 0:
+        found.append("the video has no audio track, but it must carry the voice")
+    elif audio_tracks > 1:
+        found.append(f"the video has {audio_tracks} audio tracks, but it must have exactly one")
     return found
 
 
@@ -245,6 +292,8 @@ def choose_font(fc_list_families: str) -> str | None:
 STILLS_DIR = REPO_ROOT / "stills"
 DIAGRAMS_DIR = REPO_ROOT / "frontend" / "public" / "diagrams"
 NARRATION_DIR = REPO_ROOT / "video" / "narration"
+# The background music: the one track.<ext> here, with its source and license in SOURCE.md.
+MUSIC_DIR = REPO_ROOT / "video" / "music"
 OUTPUT = REPO_ROOT / "video" / "build" / "readyyet-demo.mp4"
 # Served at /video/readyyet-demo.mp4 by the front end's build.
 PUBLIC_COPY = REPO_ROOT / "frontend" / "public" / "video" / "readyyet-demo.mp4"
@@ -254,10 +303,6 @@ WIDTH, HEIGHT = 1920, 1080
 FPS = 30
 # Subtitle lines longer than this are split in two near the middle.
 SUBTITLE_LINE_CHARACTERS = 28
-
-
-class BuildFailed(Exception):
-    pass
 
 
 def main() -> None:
@@ -280,10 +325,17 @@ def _build(stills_dir: Path) -> None:
             f"neither {' nor '.join(FONTS)} is installed (e.g. `apt install fonts-noto-cjk`)"
         )
     problems = input_problems(stills_dir, DIAGRAMS_DIR, NARRATION_DIR)
+    try:
+        track = music_track(MUSIC_DIR)
+    except MusicMissing as missing:
+        problems.append(str(missing))
     if problems:
         raise BuildFailed("inputs are missing:\n  " + "\n  ".join(problems))
 
-    timeline = plan(NARRATION_DIR)
+    print(f"Reading the narration aloud ({VOICE}, {RATE}; cached lines need no network)…")
+    voice_files = _voice_files(NARRATION_DIR)
+    voice = {text: audio_seconds(path) for text, path in voice_files.items()}
+    timeline = plan(NARRATION_DIR, voice=voice)
     print(f"{len(SCENES)} scenes, {len(timeline.cues)} subtitles, {timeline.seconds:.1f} s, font {font}")
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="readyyet-video-") as tmp:
@@ -292,18 +344,133 @@ def _build(stills_dir: Path) -> None:
         frames = _render_frames(timeline, stills_dir, work, font)
         (work / "subtitles.ass").write_text(_ass(timeline, font), encoding="utf-8")
         _write_concat_list(timeline, frames, work / "frames.txt")
+        print("Assembling the voice track…")
+        _voice_track(timeline, voice_files, work)
+        print(f"Laying the music ({track.relative_to(REPO_ROOT)}) under the voice…")
+        _mix_music(track, timeline.seconds, work)
         print("Encoding with ffmpeg…")
         _encode(work, timeline.seconds)
 
     size = OUTPUT.stat().st_size
-    seconds, has_audio = _probe(OUTPUT)
-    problems = output_problems(size, seconds, has_audio)
+    seconds, audio_tracks = _probe(OUTPUT)
+    problems = output_problems(size, seconds, audio_tracks)
     if problems:
         raise BuildFailed(f"{OUTPUT} is not usable:\n  " + "\n  ".join(problems))
     PUBLIC_COPY.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(OUTPUT, PUBLIC_COPY)
-    print(f"\nBuilt {OUTPUT}: {seconds:.1f} s, {size / 1024 / 1024:.1f} MiB, no audio")
+    print(f"\nBuilt {OUTPUT}: {seconds:.1f} s, {size / 1024 / 1024:.1f} MiB, voice {VOICE} at {RATE}, music {track.name}")
     print(f"Copied to {PUBLIC_COPY}")
+
+
+def samples_main() -> None:
+    """`uv run --group stills voice-samples`: save SAMPLE_SECONDS of the first
+    narration lines in each candidate voice to SAMPLES_DIR, for the author to
+    pick from by ear."""
+    if not shutil.which("ffmpeg"):
+        print("FAILED: `ffmpeg` is not on PATH", file=sys.stderr)
+        raise SystemExit(1)
+    first = NARRATION_DIR / SCENES[0].narration
+    text = "".join(narration_lines(first.read_text(encoding="utf-8"))[:3])
+    SAMPLES_DIR.mkdir(parents=True, exist_ok=True)
+    try:
+        for name, voice in SAMPLE_VOICES.items():
+            target = SAMPLES_DIR / f"{name}-{voice}.mp3"
+            _run(
+                ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(line_audio(text, voice)),
+                 "-t", str(SAMPLE_SECONDS), "-c:a", "libmp3lame", "-q:a", "2", str(target)],
+                f"ffmpeg could not cut the {name} sample",
+            )  # fmt: skip
+            print(f"{target}: {audio_seconds(target):.1f} s")
+    except (VoiceFailed, BuildFailed) as failure:
+        print(f"FAILED: {failure}", file=sys.stderr)
+        raise SystemExit(1) from None
+    print(f"\nAll {len(SAMPLE_VOICES)} samples read: {text}")
+
+
+def _voice_files(narration_dir: Path) -> dict[str, Path]:
+    """Every narration line's audio, by its text. Stops at the first line that
+    cannot be synthesized; never falls back to silence."""
+    files: dict[str, Path] = {}
+    for scene in SCENES:
+        path = narration_dir / scene.narration
+        for line in narration_lines(path.read_text(encoding="utf-8")):
+            if line not in files:
+                try:
+                    files[line] = line_audio(line)
+                except VoiceFailed as failure:
+                    raise BuildFailed(f"{failure}\n  (in {path})") from None
+    return files
+
+
+AUDIO_RATE = 48000
+
+
+def _run(command: list[str], failure: str, cwd: Path | None = None) -> str:
+    """Run ffmpeg or ffprobe and return its stdout and stderr; if it fails,
+    stop the build with `failure` and the end of its error output."""
+    result = subprocess.run(command, cwd=cwd, capture_output=True, text=True)
+    if result.returncode != 0:
+        raise BuildFailed(f"{failure}:\n{result.stderr[-2000:]}")
+    return result.stdout + result.stderr
+
+
+def _voice_track(timeline: Timeline, voice_files: dict[str, Path], work: Path) -> None:
+    """voice.wav: each cue's line, starting with its cue and padded with silence
+    to the cue's end, so the voice and the subtitles stay together."""
+    segments = ["ffconcat version 1.0"]
+    for n, cue in enumerate(timeline.cues, start=1):
+        segment = work / f"voice-{n:03d}.wav"
+        length = cue.end - cue.start
+        command = [
+            "ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(voice_files[cue.text]),
+            "-af", f"apad=whole_dur={length:.4f},atrim=end={length:.4f}",
+            "-ar", str(AUDIO_RATE), "-ac", "1", "-c:a", "pcm_s16le", str(segment),
+        ]  # fmt: skip
+        _run(command, f"ffmpeg could not prepare the line 「{cue.text}」")
+        segments.append(f"file '{segment}'")
+    (work / "voice.txt").write_text("\n".join(segments) + "\n", encoding="utf-8")
+    _run(
+        ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-f", "concat", "-safe", "0",
+         "-i", "voice.txt", "-c:a", "pcm_s16le", "voice.wav"],
+        "ffmpeg could not join the voice track", cwd=work,
+    )  # fmt: skip
+
+
+def _loudness(audio: Path) -> float:
+    """The integrated loudness of an audio file in LUFS, from ffmpeg's ebur128 filter."""
+    failure = f"ffmpeg could not measure the loudness of {audio}"
+    output = _run(
+        ["ffmpeg", "-hide_banner", "-nostats", "-i", str(audio), "-af", "ebur128=framelog=quiet", "-f", "null", "-"],
+        failure,
+    )  # fmt: skip
+    found = re.findall(r"^\s*I:\s*(-?\d+(?:\.\d+)?) LUFS", output, re.MULTILINE)
+    if not found:
+        raise BuildFailed(f"{failure}:\n{output[-2000:]}")
+    return float(found[-1])
+
+
+def _mix_music(track: Path, seconds: float, work: Path) -> None:
+    """audio.wav: voice.wav with the track under it, BELOW_VOICE_DB quieter than
+    the voice, faded in and out, looped if it is shorter than the video."""
+    voice_lufs, track_lufs = _loudness(work / "voice.wav"), _loudness(track)
+    mix = music_mix(seconds, audio_seconds(track), voice_lufs, track_lufs)
+    print(
+        f"  voice {voice_lufs:.1f} LUFS, track {track_lufs:.1f} LUFS → {mix.gain_db:+.1f} dB, "
+        f"played {mix.plays}×"
+    )
+    stereo = f"aformat=sample_rates={AUDIO_RATE}:channel_layouts=stereo"
+    music = (
+        f"[1:a]{stereo},atrim=end={seconds:.4f},volume={mix.gain_db:.2f}dB,"
+        f"afade=t=in:d={mix.fade_in_seconds:g},"
+        f"afade=t=out:st={mix.fade_out_start:.4f}:d={mix.fade_out_seconds:g}[music]"
+    )
+    command = [
+        "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+        "-i", "voice.wav", "-stream_loop", str(mix.plays - 1), "-i", str(track),
+        "-filter_complex", f"[0:a]{stereo}[voice];{music};[voice][music]amix=inputs=2:duration=first:normalize=0",
+        "-c:a", "pcm_s16le", "audio.wav",
+    ]  # fmt: skip
+    _run(command, "ffmpeg could not mix the music under the voice", cwd=work)
 
 
 def _render_frames(timeline: Timeline, stills_dir: Path, work: Path, font: str) -> list[Path]:
@@ -426,29 +593,28 @@ def _encode(work: Path, seconds: float) -> None:
     command = [
         "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
         "-f", "concat", "-safe", "0", "-i", "frames.txt",
+        "-i", "audio.wav",
+        "-map", "0:v", "-map", "1:a",
         "-vf", f"fps={FPS},format=yuv420p,subtitles=subtitles.ass",
         "-t", f"{seconds:.3f}",
-        "-an", "-c:v", "libx264", "-preset", "slow", "-crf", "20", "-tune", "stillimage",
+        "-c:a", "aac", "-b:a", "128k",
+        "-c:v", "libx264", "-preset", "slow", "-crf", "20", "-tune", "stillimage",
         "-profile:v", "high", "-movflags", "+faststart",
         str(OUTPUT),
     ]  # fmt: skip
-    result = subprocess.run(command, cwd=work, capture_output=True, text=True)
-    if result.returncode != 0:
-        raise BuildFailed(f"ffmpeg failed:\n{result.stderr[-2000:]}")
+    _run(command, "ffmpeg failed", cwd=work)
 
 
-def _probe(video: Path) -> tuple[float, bool]:
-    """The video's length in seconds, and whether it has an audio stream."""
-    result = subprocess.run(
+def _probe(video: Path) -> tuple[float, int]:
+    """The video's length in seconds, and how many audio streams it has."""
+    output = _run(
         ["ffprobe", "-v", "error", "-show_entries", "format=duration:stream=codec_type",
          "-of", "default=noprint_wrappers=1", str(video)],
-        capture_output=True, text=True,
+        f"ffprobe could not read {video}",
     )  # fmt: skip
-    if result.returncode != 0:
-        raise BuildFailed(f"ffprobe could not read {video}:\n{result.stderr[-2000:]}")
-    values = dict(line.split("=", 1) for line in result.stdout.splitlines() if line.startswith("duration="))
-    has_audio = "codec_type=audio" in result.stdout
-    return float(values["duration"]), has_audio
+    values = dict(line.split("=", 1) for line in output.splitlines() if line.startswith("duration="))
+    audio_tracks = output.splitlines().count("codec_type=audio")
+    return float(values["duration"]), audio_tracks
 
 
 if __name__ == "__main__":
