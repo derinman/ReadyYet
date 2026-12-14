@@ -20,3 +20,7 @@ seed-d1.sql
 
 # Stills for the demo video (uv run --group stills stills)
 /stills/
+
+# The built demo video (uv run --group stills video) and its copy in the front end
+/video/build/
+/frontend/public/video/
