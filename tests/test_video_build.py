@@ -125,16 +125,24 @@ def test_editing_a_narration_file_changes_its_subtitle_and_its_timing(tmp_path: 
     assert after.seconds == pytest.approx(before.seconds + 1)
 
 
-def test_a_scene_with_its_own_duration_spreads_its_cues_over_it(tmp_path: Path):
-    scenes = (Scene("a.txt", (Shot(card="開場"),), seconds=10),)
-    (tmp_path / "a.txt").write_text("一\n一二三", encoding="utf-8")
+def test_a_narration_file_can_set_its_scenes_duration_with_a_header_line(tmp_path: Path):
+    scenes = (Scene("a.txt", (Shot(card="開場"),)),)
+    (tmp_path / "a.txt").write_text("# 秒數: 10\n一\n一二三", encoding="utf-8")
 
     timeline = plan(tmp_path, scenes)
 
-    assert [(c.start, c.end) for c in timeline.cues] == [
-        (pytest.approx(0), pytest.approx(2.5)),
-        (pytest.approx(2.5), pytest.approx(10)),
+    assert [(c.start, c.end, c.text) for c in timeline.cues] == [
+        (pytest.approx(0), pytest.approx(2.5), "一"),
+        (pytest.approx(2.5), pytest.approx(10), "一二三"),
     ]
+    assert timeline.seconds == pytest.approx(10)
+
+
+def test_the_duration_header_accepts_a_fraction_and_a_full_width_colon(tmp_path: Path):
+    scenes = (Scene("a.txt", (Shot(card="開場"),)),)
+    (tmp_path / "a.txt").write_text("# 暫定稿\n#秒數：7.5\n一二三", encoding="utf-8")
+
+    assert plan(tmp_path, scenes).seconds == pytest.approx(7.5)
 
 
 def test_lines_starting_with_a_hash_are_notes_not_subtitles(tmp_path: Path):
@@ -208,6 +216,13 @@ def test_a_scene_needs_a_subtitle_line_for_each_of_its_shots(inputs):
     [problem] = problems(inputs)
     assert "b.txt" in problem
     assert "2" in problem
+
+
+def test_a_duration_header_without_a_number_is_named(inputs):
+    (inputs["narration"] / "a.txt").write_text("# 秒數: 十\n流程圖", encoding="utf-8")
+    [problem] = problems(inputs)
+    assert "a.txt" in problem
+    assert "秒數" in problem
 
 
 MIB = 1024 * 1024

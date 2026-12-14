@@ -12,6 +12,7 @@ tests/test_video_build.py; the bottom half drives Chromium and ffmpeg.
 """
 
 import html
+import re
 import shutil
 import subprocess
 import sys
@@ -26,8 +27,8 @@ EXTRA_SECONDS = 1.5
 
 
 def scene_seconds(narration: str, override: float | None = None) -> float:
-    """How long a scene stays on screen: its own duration if it sets one,
-    otherwise 1 s per 5 characters of subtitle (spaces and line breaks are not
+    """How long a scene stays on screen: `override` if given (a narration
+    file's `# 秒數: N` header), otherwise 1 s per 5 characters of subtitle (spaces and line breaks are not
     read) plus 1.5 s."""
     if override is not None:
         return float(override)
@@ -50,12 +51,11 @@ class Shot:
 @dataclass(frozen=True)
 class Scene:
     """One part of the video. Its subtitles come from its narration file, one
-    cue per non-empty line; its shots share the cues in order."""
+    cue per non-empty line; its shots share the cues in order. The file can set
+    the scene's duration with a `# 秒數: N` line."""
 
     narration: str
     shots: tuple[Shot, ...]
-    # Seconds on screen, instead of the time it takes to read the subtitles.
-    seconds: float | None = None
 
 
 VENDOR = "攤商的手機"
@@ -121,6 +121,28 @@ def narration_lines(text: str) -> list[str]:
     return [line for line in lines if line and not line.startswith("#")]
 
 
+# `# 秒數: 12` or `# 秒數：7.5`: the scene's seconds on screen, instead of the
+# time it takes to read its subtitles. Like every `#` line, never shown.
+_DURATION_HEADER = re.compile(r"#\s*秒數\s*[:：]\s*(\d+(?:\.\d+)?)\s*")
+_DURATION_HEADER_START = re.compile(r"#\s*秒數")
+
+
+def narration_seconds(text: str) -> float | None:
+    """The duration a narration file sets with its `# 秒數: N` line, or None."""
+    for line in text.splitlines():
+        found = _DURATION_HEADER.fullmatch(line.strip())
+        if found:
+            return float(found.group(1))
+    return None
+
+
+def _bad_duration_header(text: str) -> bool:
+    return any(
+        _DURATION_HEADER_START.match(line.strip()) and not _DURATION_HEADER.fullmatch(line.strip())
+        for line in text.splitlines()
+    )
+
+
 def plan(narration_dir: Path, scenes: tuple[Scene, ...] = SCENES) -> Timeline:
     """When each subtitle cue and each shot starts and ends.
 
@@ -130,8 +152,9 @@ def plan(narration_dir: Path, scenes: tuple[Scene, ...] = SCENES) -> Timeline:
     shots: list[TimedShot] = []
     clock = 0.0
     for scene in scenes:
-        lines = narration_lines((narration_dir / scene.narration).read_text(encoding="utf-8"))
-        total = scene_seconds("".join(lines), scene.seconds)
+        text = (narration_dir / scene.narration).read_text(encoding="utf-8")
+        lines = narration_lines(text)
+        total = scene_seconds("".join(lines), narration_seconds(text))
         weights = [len("".join(line.split())) for line in lines]
         scene_cues = []
         start = clock
@@ -171,7 +194,10 @@ def input_problems(
                 if not _has_file(diagrams_dir / shot.diagram):
                     found.append(f"diagram {shot.diagram} is missing from {diagrams_dir}")
         path = narration_dir / scene.narration
-        lines = narration_lines(path.read_text(encoding="utf-8")) if path.is_file() else []
+        text = path.read_text(encoding="utf-8") if path.is_file() else ""
+        lines = narration_lines(text)
+        if _bad_duration_header(text):
+            found.append(f"narration {path} has a 秒數 line without a number; write e.g. `# 秒數: 12`")
         if not lines:
             found.append(f"narration {path} is missing or has no subtitle lines")
         elif len(lines) < len(scene.shots):
