@@ -1,11 +1,5 @@
+import { TICKET_STATE_LABEL } from "../ticketState";
 import type { BoardTicket } from "./api";
-
-const STATE_LABEL: Record<BoardTicket["state"], string> = {
-  waiting: "製作中",
-  ready: "可取餐",
-  collected: "已取餐",
-  cancelled: "已取消",
-};
 
 const ORDER: Record<BoardTicket["state"], number> = { ready: 0, waiting: 1, collected: 2, cancelled: 3 };
 
@@ -90,7 +84,7 @@ export function TicketRow({
         <span
           className={ticket.state === "ready" ? "text-base font-bold text-emerald-300" : "text-sm text-neutral-400"}
         >
-          {STATE_LABEL[ticket.state]}
+          {TICKET_STATE_LABEL[ticket.state]}
         </span>
       </span>
       <span className="text-5xl font-black tabular-nums">{ticket.number}</span>

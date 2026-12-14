@@ -32,18 +32,18 @@ describe("claim page", () => {
   });
 
   const failures: [string, StubResponse | (() => StubResponse), string][] = [
-    ["already claimed", error(409, "already_claimed", "Ticket already claimed"), "這張號碼牌已經被別人認領了。請向攤商確認。"],
-    ["cancelled", error(409, "ticket_closed", "Ticket is closed"), "這張號碼牌已經取消了。請向攤商確認。"],
-    ["unknown QR code", error(404, "not_found", "Unknown claim code"), "無法辨識這個 QR code。請向攤商確認。"],
-    ["too many tries", error(429, "rate_limited", "Too many requests"), "嘗試太多次了，請稍等一下再掃描。"],
+    ["already claimed", error(409, "already_claimed", "Someone already Claimed this Ticket. Please ask the Vendor."), "這張號碼牌已經被別人認領了。請向攤商確認。"],
+    ["cancelled", error(409, "ticket_closed", "This Ticket was cancelled. Please ask the Vendor."), "這張號碼牌已經取消了。請向攤商確認。"],
+    ["unknown QR code", error(404, "unknown_code", "This QR code is not a ReadyYet Ticket."), "無法辨識這個 QR code。請向攤商確認。"],
+    ["too many tries", error(429, "too_many_claims", "Too many Claim attempts. Please wait a few minutes and try again."), "嘗試太多次了，請稍等一下再掃描。"],
     [
       "no connection",
       () => {
         throw new TypeError("Failed to fetch");
       },
-      "無法連線到伺服器，請再試一次。",
+      "無法連線到伺服器，請檢查網路後再試一次。",
     ],
-    ["anything else", error(500, "internal_error", "Internal Server Error"), "發生錯誤，請再試一次。"],
+    ["anything else", error(500, "internal_error", "Something went wrong. Please try again."), "發生錯誤，請再試一次。"],
   ];
 
   test.each(failures)("when the Claim fails (%s) the message is Chinese", async (_, response, message) => {

@@ -1,22 +1,25 @@
 import { useEffect, useRef, useState } from "react";
-import { ApiError } from "../api";
+import { ApiError, CONNECTION_ERROR_MESSAGE, isConnectionError } from "../api";
 import { boardApi, boardPath } from "./api";
-import Logo from "../Logo";
+import Wordmark from "../Wordmark";
 
 type State = { kind: "claiming" } | { kind: "failed"; message: string; retry: boolean };
 
+type ClaimErrorCode = "already_claimed" | "ticket_closed" | "unknown_code" | "too_many_claims";
+
+/** A Chinese message for every error code a Claim can get, and whether retrying can help.
+ * The API's English `message` is never shown. */
+const CLAIM_FAILURE: Record<ClaimErrorCode, { message: string; retry: boolean }> = {
+  already_claimed: { message: "這張號碼牌已經被別人認領了。請向攤商確認。", retry: false },
+  ticket_closed: { message: "這張號碼牌已經取消了。請向攤商確認。", retry: false },
+  unknown_code: { message: "無法辨識這個 QR code。請向攤商確認。", retry: false },
+  too_many_claims: { message: "嘗試太多次了，請稍等一下再掃描。", retry: true },
+};
+
 function failure(error: unknown): State {
-  if (error instanceof ApiError) {
-    if (error.status === 0) return { kind: "failed", message: "無法連線到伺服器，請再試一次。", retry: true };
-    if (error.code === "already_claimed")
-      return { kind: "failed", message: "這張號碼牌已經被別人認領了。請向攤商確認。", retry: false };
-    if (error.code === "ticket_closed")
-      return { kind: "failed", message: "這張號碼牌已經取消了。請向攤商確認。", retry: false };
-    if (error.status === 404)
-      return { kind: "failed", message: "無法辨識這個 QR code。請向攤商確認。", retry: false };
-    if (error.status === 429)
-      return { kind: "failed", message: "嘗試太多次了，請稍等一下再掃描。", retry: true };
-  }
+  if (isConnectionError(error)) return { kind: "failed", message: CONNECTION_ERROR_MESSAGE, retry: true };
+  if (error instanceof ApiError && Object.hasOwn(CLAIM_FAILURE, error.code))
+    return { kind: "failed", ...CLAIM_FAILURE[error.code as ClaimErrorCode] };
   return { kind: "failed", message: "發生錯誤，請再試一次。", retry: true };
 }
 
@@ -45,10 +48,7 @@ export default function ClaimPage({ code }: { code: string }) {
 
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-neutral-950 p-6 text-center text-neutral-100">
-      <h1 className="flex items-center gap-2 text-2xl font-bold">
-        <Logo />
-        好了沒
-      </h1>
+      <Wordmark size="medium" />
       {state.kind === "claiming" && <p className="text-neutral-300">正在認領號碼牌…</p>}
       {state.kind === "failed" && (
         <>

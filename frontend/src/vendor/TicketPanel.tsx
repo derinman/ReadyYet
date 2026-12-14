@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError } from "../api";
+import { ApiError, CONNECTION_ERROR_MESSAGE, isConnectionError } from "../api";
+import { TICKET_STATE_LABEL } from "../ticketState";
 import { ticketsApi, type IssuedTicket, type Move, type Ticket } from "./api";
 import QrCode from "./QrCode";
 
@@ -13,13 +14,6 @@ type List =
   | { kind: "loading" }
   | { kind: "loaded"; tickets: Ticket[] }
   | { kind: "failed"; message: string };
-
-const STATE_LABEL: Record<Ticket["state"], string> = {
-  waiting: "製作中",
-  ready: "可取餐",
-  collected: "已取餐",
-  cancelled: "已取消",
-};
 
 const MOVE_LABEL: Record<Move, string> = {
   ready: "可取餐",
@@ -57,17 +51,22 @@ const MOVED_LABEL: Record<Move, string> = {
   cancelled: "已取消",
 };
 
-function isConnectionError(error: unknown): boolean {
-  return error instanceof ApiError && error.status === 0;
-}
-
 const UNKNOWN_ERROR = "發生錯誤，請再試一次。";
 
+/** The error codes this screen explains; `move_not_allowed` is explained per move,
+ * in MOVE_REFUSED. */
+type VendorErrorCode =
+  | "network_error"
+  | "not_signed_in"
+  | "numbers_exhausted"
+  | "busy"
+  | "ticket_not_found"
+  | "not_your_ticket";
+
 /** A Chinese message for every error code this screen can get. The API's English
- * `message` is never shown; any other code gets UNKNOWN_ERROR. (`move_not_allowed`
- * is explained per move, in MOVE_REFUSED.) */
-const ERROR_MESSAGE: Record<string, string> = {
-  network_error: "無法連線到伺服器。請改用喊號，並稍後再試。",
+ * `message` is never shown; any other code gets UNKNOWN_ERROR. */
+const ERROR_MESSAGE: Record<VendorErrorCode, string> = {
+  network_error: CONNECTION_ERROR_MESSAGE,
   not_signed_in: "登入已過期，請重新登入。",
   numbers_exhausted: "999 個號碼都還在使用中，請先完成或取消一些號碼牌。",
   busy: "同時發號的人太多，請再試一次。",
@@ -76,10 +75,8 @@ const ERROR_MESSAGE: Record<string, string> = {
 };
 
 function failureMessage(error: unknown): string {
-  if (error instanceof ApiError) {
-    if (error.status === 0) return ERROR_MESSAGE.network_error;
-    return Object.hasOwn(ERROR_MESSAGE, error.code) ? ERROR_MESSAGE[error.code] : UNKNOWN_ERROR;
-  }
+  if (error instanceof ApiError && Object.hasOwn(ERROR_MESSAGE, error.code))
+    return ERROR_MESSAGE[error.code as VendorErrorCode];
   return UNKNOWN_ERROR;
 }
 
@@ -223,7 +220,7 @@ export default function TicketPanel({ onSignedOut }: { onSignedOut: () => void }
                 <span className="flex items-center justify-between">
                   <span className="text-3xl font-bold tabular-nums">{ticket.number}</span>
                   <span className="flex flex-col items-end text-sm">
-                    <span>{STATE_LABEL[ticket.state]}</span>
+                    <span>{TICKET_STATE_LABEL[ticket.state]}</span>
                     <span className={ticket.claimed ? "text-emerald-300" : "text-amber-300"}>
                       {ticket.claimed ? "已認領" : "未認領（需喊號）"}
                     </span>

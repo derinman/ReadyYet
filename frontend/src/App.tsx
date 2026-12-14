@@ -1,4 +1,4 @@
-import Logo from "./Logo";
+import Wordmark from "./Wordmark";
 import BoardPage from "./board/BoardPage";
 import ClaimPage from "./board/ClaimPage";
 import VendorScreen from "./vendor/VendorScreen";
@@ -19,10 +19,7 @@ export default function App() {
 function Home() {
   return (
     <main className="min-h-dvh bg-neutral-950 p-6 text-neutral-100">
-      <h1 className="flex items-center gap-3 text-3xl font-bold">
-        <Logo className="size-10" />
-        好了沒
-      </h1>
+      <Wordmark size="large" />
       <ul className="mt-4 space-y-2 text-neutral-300">
         <li>
           <a className="underline" href="/vendor">攤商畫面</a>

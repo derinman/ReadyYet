@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { findLatinLetters } from "../test/latinLetters";
 import { renderApp } from "../test/renderApp";
@@ -125,5 +125,32 @@ test.each([
   expect(logo?.getAttribute("src")).toBe("/logo.svg");
   expect(logo?.getAttribute("alt")).toBe("");
   expect(document.querySelector("main")?.firstElementChild).toBe(wordmark);
+  expect(findLatinLetters()).toEqual([]);
+});
+
+const noConnection = () => {
+  throw new TypeError("Failed to fetch");
+};
+
+test("signing in without a connection says so in the shared network wording", async () => {
+  renderApp("/vendor", {
+    "GET /api/vendor/me": notSignedIn,
+    "POST /api/vendor/sign-in": noConnection,
+  });
+  fireEvent.change(await screen.findByLabelText("帳號"), { target: { value: "oyster" } });
+  fireEvent.change(screen.getByLabelText("密碼"), { target: { value: "secret" } });
+  fireEvent.click(screen.getByRole("button", { name: "登入" }));
+  expect((await screen.findByRole("alert")).textContent).toBe("無法連線到伺服器，請檢查網路後再試一次。");
+  expect(findLatinLetters()).toEqual([]);
+});
+
+test("issuing a Ticket without a connection says so in the shared network wording", async () => {
+  renderApp("/vendor", {
+    "GET /api/vendor/me": vendor,
+    "GET /api/vendor/tickets": { status: 200, body: [] },
+    "POST /api/vendor/tickets": noConnection,
+  });
+  (await screen.findByRole("button", { name: "發一張新號碼牌" })).click();
+  expect(await screen.findByText("發號失敗：無法連線到伺服器，請檢查網路後再試一次。")).toBeTruthy();
   expect(findLatinLetters()).toEqual([]);
 });
