@@ -1,5 +1,7 @@
 # 好了沒 ReadyYet
 
+應徵：後端工程師
+
 在夜市、音樂祭美食區或市集，Customer 點餐後拿到一張油膩的號碼牌，只能走回攤位問「好了沒」。ReadyYet 把號碼牌換成 Ticket：Vendor 在手機按「+」產生一次性的 QR code，Customer 用手機相機掃描（Claim），不用裝 App、不用註冊。之後 Customer 的 Board 會在同一頁顯示他在這個 Market 裡所有 Vendor 的 Ticket（攤名、號碼、狀態）與一張 Map；Vendor 標記「可取餐」後，Board 在幾秒內顯示，並震動、發出聲音。ReadyYet 不碰餐點與付款，Vendor 照常收現金、LINE Pay。
 
 **線上展示**：<https://readyyet.yiminman.com>。網站首頁 `/` 就是評審的入口：上半部是給主辦單位和攤商看的產品介紹，往下是「評審導覽」，依繳交項目 A 到 D 排好（A 產品提案、B 程式碼與文件、C AI 使用與資安紀錄、D 成果展示影片）；頁面最上方的「評審請由此 ↓」會直接跳到評審導覽。攤商畫面在 [/vendor](https://readyyet.yiminman.com/vendor)，API 文件在 [/docs](https://readyyet.yiminman.com/docs)。
@@ -62,7 +64,7 @@ Seeded ./readyyet.db: Market 1, 6 Vendors
 
 `uv run pytest`（2026-12-14 在本機執行）：**169 passed**，約 20 秒。
 
-`npm test`（在 `frontend/`，2026-12-14 在本機執行）：**54 passed**，不到 1 秒（Vitest + happy-dom）。
+`npm test`（在 `frontend/`，2026-12-14 在本機執行）：**56 passed**，不到 1 秒（Vitest + happy-dom）。
 
 測試有兩個接縫。後端是 HTTP API：pytest 對 FastAPI app 送真正的 HTTP 請求，每個測試用一個新的、已 seed 的 SQLite，只檢查用戶端看得到的東西（狀態碼、回應內容、cookie），不查資料表、不呼叫內部函式。測試檔在 `tests/`，涵蓋：完整流程、號碼分配（從 1 開始、999 之後回到 1、跳過還在用的號碼、05:00 換日、00:30 仍算前一個 Market day、同時發號不重複、999 個號碼都在用時回 409）、所有不允許的狀態轉換回 409 且 Ticket 不變、四項安全風險（見下方）、Claim 次數限制、登入次數限制、錯誤格式與 422、log 不含祕密、Swagger 與 OpenAPI，以及「評審試用攤」（本機 seed 與 D1 seed 各跑一次：用設定的或印出的密碼登入、發號並走完流程、Map 上有它的 pin、動別人的 Ticket 回 403、密碼不出現在 log），以及影片截圖的固定檔名與缺圖檢查（`tests/test_stills.py`，不開瀏覽器），還有示範影片依旁白計算的時間（含字幕檔的 `# 秒數: N`）、旁白快取的鍵、背景音樂的混音設定、幕的順序、字型選擇、材料與成品（含音軌）檢查（`tests/test_video_build.py`，不需要 ffmpeg）。
 
