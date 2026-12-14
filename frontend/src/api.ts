@@ -17,6 +17,13 @@ export class ApiError extends Error {
   }
 }
 
+/** What every screen says when the server can't be reached (an ApiError with status 0). */
+export const CONNECTION_ERROR_MESSAGE = "無法連線到伺服器，請檢查網路後再試一次。";
+
+export function isConnectionError(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 0;
+}
+
 export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
   let response: Response;
   try {

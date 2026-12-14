@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { ApiError } from "../api";
+import { ApiError, CONNECTION_ERROR_MESSAGE, isConnectionError } from "../api";
 import { vendorApi, type Vendor } from "./api";
 
 type Errors = { login?: string; password?: string; form?: string };
@@ -31,7 +31,7 @@ export default function SignInForm({ onSignedIn }: { onSignedIn: (vendor: Vendor
 
   return (
     <form onSubmit={submit} noValidate className="mx-auto flex w-full max-w-sm flex-col gap-4">
-      <h1 className="text-2xl font-bold">Vendor 登入</h1>
+      <h1 className="text-2xl font-bold">攤商登入</h1>
       <Field
         label="帳號"
         value={login}
@@ -64,10 +64,8 @@ export default function SignInForm({ onSignedIn }: { onSignedIn: (vendor: Vendor
 }
 
 function signInMessage(error: unknown): string {
-  if (error instanceof ApiError) {
-    if (error.status === 401) return "帳號或密碼錯誤";
-    if (error.status === 0) return "無法連線到伺服器，請檢查網路後再試一次";
-  }
+  if (error instanceof ApiError && error.status === 401) return "帳號或密碼錯誤";
+  if (isConnectionError(error)) return CONNECTION_ERROR_MESSAGE;
   return "登入失敗，請再試一次";
 }
 

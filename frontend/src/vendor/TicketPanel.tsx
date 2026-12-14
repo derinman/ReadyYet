@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError } from "../api";
+import { ApiError, CONNECTION_ERROR_MESSAGE, isConnectionError } from "../api";
+import { TICKET_STATE_LABEL } from "../ticketState";
 import { ticketsApi, type IssuedTicket, type Move, type Ticket } from "./api";
 import QrCode from "./QrCode";
 
@@ -14,13 +15,6 @@ type List =
   | { kind: "loaded"; tickets: Ticket[] }
   | { kind: "failed"; message: string };
 
-const STATE_LABEL: Record<Ticket["state"], string> = {
-  waiting: "等待中",
-  ready: "可取餐",
-  collected: "已取餐",
-  cancelled: "已取消",
-};
-
 const MOVE_LABEL: Record<Move, string> = {
   ready: "可取餐",
   collected: "已取餐",
@@ -28,9 +22,9 @@ const MOVE_LABEL: Record<Move, string> = {
 };
 
 const MOVE_REFUSED: Record<Move, string> = {
-  ready: "只有已被 Customer 認領、還在等待中的 Ticket 才能標為可取餐。未認領的請喊號。",
-  collected: "只有可取餐的 Ticket 才能標為已取餐。",
-  cancelled: "只有等待中或可取餐的 Ticket 才能取消。",
+  ready: "只有已被顧客認領、還在製作中的號碼牌才能標為可取餐。未認領的請喊號。",
+  collected: "只有可取餐的號碼牌才能標為已取餐。",
+  cancelled: "只有製作中或可取餐的號碼牌才能取消。",
 };
 
 /** The moves to offer for a Ticket in this state (the server has the last word). */
@@ -57,17 +51,33 @@ const MOVED_LABEL: Record<Move, string> = {
   cancelled: "已取消",
 };
 
-function isConnectionError(error: unknown): boolean {
-  return error instanceof ApiError && error.status === 0;
-}
+const UNKNOWN_ERROR = "發生錯誤，請再試一次。";
+
+/** The error codes this screen explains; `move_not_allowed` is explained per move,
+ * in MOVE_REFUSED. */
+type VendorErrorCode =
+  | "network_error"
+  | "not_signed_in"
+  | "numbers_exhausted"
+  | "busy"
+  | "ticket_not_found"
+  | "not_your_ticket";
+
+/** A Chinese message for every error code this screen can get. The API's English
+ * `message` is never shown; any other code gets UNKNOWN_ERROR. */
+const ERROR_MESSAGE: Record<VendorErrorCode, string> = {
+  network_error: CONNECTION_ERROR_MESSAGE,
+  not_signed_in: "登入已過期，請重新登入。",
+  numbers_exhausted: "999 個號碼都還在使用中，請先完成或取消一些號碼牌。",
+  busy: "同時發號的人太多，請再試一次。",
+  ticket_not_found: "找不到這張號碼牌，請重新整理清單。",
+  not_your_ticket: "這張號碼牌屬於其他攤商。",
+};
 
 function failureMessage(error: unknown): string {
-  if (error instanceof ApiError) {
-    if (error.status === 0) return "無法連線到伺服器。請改用喊號，並稍後再試。";
-    if (error.code === "numbers_exhausted") return "999 個號碼都還在使用中，請先完成或取消一些 Ticket。";
-    return error.message;
-  }
-  return "發生錯誤，請再試一次。";
+  if (error instanceof ApiError && Object.hasOwn(ERROR_MESSAGE, error.code))
+    return ERROR_MESSAGE[error.code as VendorErrorCode];
+  return UNKNOWN_ERROR;
 }
 
 /** Issue a Ticket with one tap, show its QR code and number, and the live list. */
@@ -170,7 +180,7 @@ export default function TicketPanel({ onSignedOut }: { onSignedOut: () => void }
 
       {issue.kind === "issued" && (
         <section aria-live="polite" className="flex flex-col items-center gap-3">
-          <p className="text-neutral-400">請 Customer 掃描 QR code</p>
+          <p className="text-neutral-400">請顧客掃描 QR code</p>
           <p className="text-8xl font-black tabular-nums">{issue.ticket.number}</p>
           <QrCode
             value={new URL(issue.ticket.claim_url, window.location.origin).href}
@@ -180,7 +190,7 @@ export default function TicketPanel({ onSignedOut }: { onSignedOut: () => void }
       )}
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-xl font-bold">今天的 Ticket</h2>
+        <h2 className="text-xl font-bold">今天的號碼牌</h2>
         {list.kind === "loading" && <p className="text-neutral-400">載入中…</p>}
         {list.kind === "failed" && (
           <p role="alert" className="text-red-300">
@@ -198,7 +208,7 @@ export default function TicketPanel({ onSignedOut }: { onSignedOut: () => void }
           </p>
         )}
         {list.kind === "loaded" && list.tickets.length === 0 && (
-          <p className="text-neutral-400">還沒有進行中的 Ticket。</p>
+          <p className="text-neutral-400">還沒有進行中的號碼牌。</p>
         )}
         {list.kind === "loaded" && list.tickets.length > 0 && (
           <ul className="flex flex-col gap-2">
@@ -210,7 +220,7 @@ export default function TicketPanel({ onSignedOut }: { onSignedOut: () => void }
                 <span className="flex items-center justify-between">
                   <span className="text-3xl font-bold tabular-nums">{ticket.number}</span>
                   <span className="flex flex-col items-end text-sm">
-                    <span>{STATE_LABEL[ticket.state]}</span>
+                    <span>{TICKET_STATE_LABEL[ticket.state]}</span>
                     <span className={ticket.claimed ? "text-emerald-300" : "text-amber-300"}>
                       {ticket.claimed ? "已認領" : "未認領（需喊號）"}
                     </span>
@@ -253,7 +263,7 @@ export default function TicketPanel({ onSignedOut }: { onSignedOut: () => void }
           <button
             onClick={issueTicket}
             disabled={issue.kind === "issuing"}
-            aria-label="發一張新 Ticket"
+            aria-label="發一張新號碼牌"
             className="min-h-20 flex-1 rounded-2xl bg-amber-400 text-6xl font-bold text-neutral-950 active:bg-amber-300 disabled:opacity-60"
           >
             {issue.kind === "issuing" ? <span className="text-2xl">發號中…</span> : "+"}

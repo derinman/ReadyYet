@@ -16,10 +16,10 @@ export default function BoardMap({
   onSelect: (vendorId: number) => void;
 }) {
   return (
-    <section aria-label="市場地圖" className="flex flex-col gap-2">
+    <section aria-label="市集地圖" className="flex flex-col gap-2">
       <h2 className="text-lg font-semibold">攤位地圖</h2>
       <div className="relative w-full overflow-hidden rounded-2xl border border-neutral-700 bg-neutral-900">
-        <img src={picture} alt="市場平面圖" className="block h-auto w-full select-none" draggable={false} />
+        <img src={picture} alt="市集地圖" className="block h-auto w-full select-none" draggable={false} />
         {pins.map((pin) => (
           <Pin
             key={pin.vendor_id}
@@ -30,7 +30,7 @@ export default function BoardMap({
         ))}
       </div>
       {pins.length > 0 && (
-        <p className="text-sm text-neutral-400">點選 Ticket 可在地圖上標出攤位。</p>
+        <p className="text-sm text-neutral-400">點選號碼牌可在地圖上標出攤位。</p>
       )}
     </section>
   );

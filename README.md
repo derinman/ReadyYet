@@ -18,14 +18,15 @@
 | --- | --- |
 | 建立示範資料（會清空並重建資料庫） | `uv run seed` |
 | 啟動（先建置前端，再於同一個網址提供 API 與前端） | `uv run serve` |
-| 執行測試 | `uv run pytest` |
+| 執行後端測試 | `uv run pytest` |
+| 執行前端測試（先在 `frontend/` 執行 `npm install`） | `cd frontend && npm test` |
 
 第一次請先 `uv run seed` 再 `uv run serve`（沒有資料庫時 `serve` 會提示先 seed）。啟動後：
 
 - 前端：<http://127.0.0.1:8000/>（Vendor 畫面 `/vendor`；Claim 頁 `/claim/<code>`；Board `/board/<market_id>`）
 - Swagger：<http://127.0.0.1:8000/docs>
 
-`uv run seed` 會建立一個示範 Market（「寧夏夜市 Demo」，id 1，Asia/Taipei、每天 05:00 換日、一張 Map 圖）與 5 個 Vendor（含登入帳號與 Map 上的位置）。示範密碼不會存在 repo 裡：若有設定環境變數 `READYYET_DEMO_PASSWORD`，所有 Vendor 都用這組密碼；否則每次 seed 隨機產生並印在終端機上，例如：
+`uv run seed` 會建立一個示範 Market（「寧夏夜市（示範）」，id 1，Asia/Taipei、每天 05:00 換日、一張 Map 圖）與 5 個 Vendor（含登入帳號與 Map 上的位置）。示範密碼不會存在 repo 裡：若有設定環境變數 `READYYET_DEMO_PASSWORD`，所有 Vendor 都用這組密碼；否則每次 seed 隨機產生並印在終端機上，例如：
 
 ```
 Seeded ./readyyet.db: Market 1, 5 Vendors
@@ -52,7 +53,11 @@ Seeded ./readyyet.db: Market 1, 5 Vendors
 
 `uv run pytest`（2026-12-13 在本機執行）：**98 passed**，約 15 秒。
 
-測試只有一個接縫：HTTP API。pytest 對 FastAPI app 送真正的 HTTP 請求，每個測試用一個新的、已 seed 的 SQLite，只檢查用戶端看得到的東西（狀態碼、回應內容、cookie），不查資料表、不呼叫內部函式。測試檔在 `tests/`，涵蓋：完整流程、號碼分配（從 1 開始、999 之後回到 1、跳過還在用的號碼、05:00 換日、00:30 仍算前一個 Market day、同時發號不重複、999 個號碼都在用時回 409）、所有不允許的狀態轉換回 409 且 Ticket 不變、三項安全風險（見下方）、Claim 次數限制、錯誤格式與 422、log 不含祕密、Swagger 與 OpenAPI。
+`npm test`（在 `frontend/`，2026-12-14 在本機執行）：**30 passed**，不到 1 秒（Vitest + jsdom）。
+
+測試有兩個接縫。後端是 HTTP API：pytest 對 FastAPI app 送真正的 HTTP 請求，每個測試用一個新的、已 seed 的 SQLite，只檢查用戶端看得到的東西（狀態碼、回應內容、cookie），不查資料表、不呼叫內部函式。測試檔在 `tests/`，涵蓋：完整流程、號碼分配（從 1 開始、999 之後回到 1、跳過還在用的號碼、05:00 換日、00:30 仍算前一個 Market day、同時發號不重複、999 個號碼都在用時回 409）、所有不允許的狀態轉換回 409 且 Ticket 不變、三項安全風險（見下方）、Claim 次數限制、錯誤格式與 422、log 不含祕密、Swagger 與 OpenAPI。
+
+前端是整個 App：`frontend/src/test/renderApp.tsx` 在某個網址 render 整個 App（和瀏覽器載入 `index.html` 後一樣），只把 `fetch` 換成預先設定的 API 回應，從畫面上看得到的文字與角色檢查結果，不測個別元件。測試檔在 `frontend/src/` 下的 `*.test.tsx`，涵蓋：首頁、Claim 頁的各種失敗訊息、Board、Vendor 畫面，以及畫面上沒有英文。
 
 ## 用 Swagger 走完整個 Ticket 流程
 
@@ -150,10 +155,10 @@ Customer 沒掃 QR code 時，系統無法通知他，所以 Vendor 必須喊號
 
 **seed 或模擬**
 
-- Market、Organizer 的設定、Vendor 與帳號、Map 圖與 pin 位置：全部由 `uv run seed` 建立，Market「寧夏夜市 Demo」與 5 個攤位是虛構的示範資料，Map 是一張示範用的 SVG（`/map-demo.svg`），不是真實夜市的配置。
+- Market、Organizer 的設定、Vendor 與帳號、Map 圖與 pin 位置：全部由 `uv run seed` 建立，Market「寧夏夜市（示範）」與 5 個攤位是虛構的示範資料，Map 是一張示範用的 SVG（`/map-demo.svg`），不是真實夜市的配置。
 - 測試中的時間由可手動設定的時鐘控制（例如模擬 00:30、05:00 換日）。
 - 本機沒有 Cloudflare，Claim 次數限制用連線來源位址代替 `CF-Connecting-IP`。
-- 前端沒有自動化測試，也沒有在實體手機上確認過（含 Map、震動與提示音）。
+- 前端的自動化測試只 stub 網路（見「測試結果」），沒有在真的瀏覽器裡跑，也沒有在實體手機上確認過（含 Map、震動與提示音）。
 
 **刻意不做（spec 的 Out of Scope）**
 
