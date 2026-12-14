@@ -49,19 +49,39 @@ def seed() -> None:
     from readyyet.seed import seed_demo
 
     settings = Settings.from_env()
-    password = os.environ.get("READYYET_DEMO_PASSWORD") or None
+    passwords = _seed_passwords()
 
     async def run():
         db = await SqliteDatabase.open(settings.db_path)
         try:
-            return await seed_demo(db, password=password)
+            return await seed_demo(db, **passwords)
         finally:
             await db.close()
 
     result = asyncio.run(run())
     print(f"Seeded {settings.db_path}: Market {result.market_id}, {len(result.vendors)} Vendors")
-    for vendor in result.vendors:
-        shown = "(READYYET_DEMO_PASSWORD)" if password else vendor.password
+    _print_logins(result.vendors, passwords)
+
+
+def _seed_passwords() -> dict[str, str | None]:
+    """The seed's passwords from the environment; None means generate one."""
+    return {
+        "password": os.environ.get("READYYET_DEMO_PASSWORD") or None,
+        "reviewer_password": os.environ.get("READYYET_REVIEWER_PASSWORD") or None,
+    }
+
+
+def _print_logins(vendors, passwords: dict[str, str | None]) -> None:
+    """Print each Vendor's login and its password: a generated password itself,
+    a configured one only by the name of its environment variable."""
+    from readyyet.seed import REVIEWER_VENDOR
+
+    for vendor in vendors:
+        if vendor.login == REVIEWER_VENDOR[1]:
+            configured, variable = passwords["reviewer_password"], "READYYET_REVIEWER_PASSWORD"
+        else:
+            configured, variable = passwords["password"], "READYYET_DEMO_PASSWORD"
+        shown = f"({variable})" if configured else vendor.password
         print(f"  {vendor.display_name:<8}  login: {vendor.login:<10}  password: {shown}")
 
 
@@ -74,10 +94,8 @@ def seed_d1() -> None:
     from readyyet.seed import seed_sql
 
     path = Path(sys.argv[1] if len(sys.argv) > 1 else "seed-d1.sql")
-    password = os.environ.get("READYYET_DEMO_PASSWORD") or None
-    seed = asyncio.run(seed_sql(password=password))
+    passwords = _seed_passwords()
+    seed = asyncio.run(seed_sql(**passwords))
     path.write_text(seed.sql, encoding="utf-8")
     print(f"Wrote {path}: drops and recreates every table, then the demo Market and Vendors")
-    for vendor in seed.vendors:
-        shown = "(READYYET_DEMO_PASSWORD)" if password else vendor.password
-        print(f"  {vendor.display_name:<8}  login: {vendor.login:<10}  password: {shown}")
+    _print_logins(seed.vendors, passwords)

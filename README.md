@@ -26,15 +26,18 @@
 - 前端：<http://127.0.0.1:8000/>（Vendor 畫面 `/vendor`；Claim 頁 `/claim/<code>`；Board `/board/<market_id>`）
 - Swagger：<http://127.0.0.1:8000/docs>
 
-`uv run seed` 會建立一個示範 Market（「寧夏夜市（示範）」，id 1，Asia/Taipei、每天 05:00 換日、一張 Map 圖）與 5 個 Vendor（含登入帳號與 Map 上的位置）。示範密碼不會存在 repo 裡：若有設定環境變數 `READYYET_DEMO_PASSWORD`，所有 Vendor 都用這組密碼；否則每次 seed 隨機產生並印在終端機上，例如：
+`uv run seed` 會建立一個示範 Market（「寧夏夜市（示範）」，id 1，Asia/Taipei、每天 05:00 換日、一張 Map 圖）、5 個示範 Vendor，以及給評審試用的第 6 個 Vendor「評審試用攤」（login `reviewer`），每個 Vendor 都有自己的登入帳號和 Map 上的位置。評審用自己的攤位試用，不會動到示範攤位的資料；評審看完後，也可以單獨重設或停用這個帳號。
+
+密碼都不會存在 repo 裡。有設定環境變數 `READYYET_DEMO_PASSWORD` 時，5 個示範 Vendor 都用這組密碼；「評審試用攤」則另外看 `READYYET_REVIEWER_PASSWORD`，不會沿用示範密碼。沒設定的那一組，每次 seed 都會隨機產生並印在終端機上；有設定的只印出變數名稱，不印密碼本身。例如兩個都沒設定時：
 
 ```
-Seeded ./readyyet.db: Market 1, 5 Vendors
+Seeded ./readyyet.db: Market 1, 6 Vendors
   阿婆蚵仔煎     login: oyster      password: <隨機>
   夜市雞排      login: chicken     password: <隨機>
   古早味豆花     login: douhua      password: <隨機>
   炭烤香腸      login: sausage     password: <隨機>
   珍珠奶茶      login: bubbletea   password: <隨機>
+  評審試用攤     login: reviewer    password: <隨機>
 ```
 
 ### 環境變數
@@ -45,17 +48,18 @@ Seeded ./readyyet.db: Market 1, 5 Vendors
 | `READYYET_SECRET_KEY` | 每次啟動隨機產生 | Vendor session token、Board token、Claim code 雜湊用的金鑰（部署時必填；未設定時，重新啟動後 Vendor 要重新登入） |
 | `READYYET_SECURE_COOKIES` | `0` | 設為 `1` 時 cookie（Vendor session cookie `ry_vendor_session`、Board cookie `ry_board_<market_id>`）加上 Secure。部署在 HTTPS 時設為 `1`；不看請求是 http 或 https |
 | `READYYET_BEHIND_CLOUDFLARE` | `0` | 設為 `1` 表示所有請求都經過 Cloudflare：Claim 次數限制與登入次數限制改用 Cloudflare 的 `CF-Connecting-IP` header 當用戶端位址。Worker 一律開啟；本機請保持 `0`，否則任何人都能自己送這個 header 繞過限制 |
-| `READYYET_DEMO_PASSWORD` | 無 | seed 時所有 Vendor 共用的示範密碼 |
+| `READYYET_DEMO_PASSWORD` | 無 | seed 時5 個示範 Vendor 共用的示範密碼 |
+| `READYYET_REVIEWER_PASSWORD` | 無 | seed 時「評審試用攤」（login `reviewer`）的密碼，跟示範密碼分開；未設定時隨機產生並印出 |
 | `READYYET_HOST` / `READYYET_PORT` | `127.0.0.1` / `8000` | 啟動位址 |
 | `READYYET_SKIP_BUILD` | 無 | 設為 `1` 時 `uv run serve` 不重新建置前端 |
 
 ### 測試結果
 
-`uv run pytest`（2026-12-14 在本機執行）：**113 passed**，約 20 秒。
+`uv run pytest`（2026-12-14 在本機執行）：**123 passed**，約 17 秒。
 
 `npm test`（在 `frontend/`，2026-12-14 在本機執行）：**32 passed**，不到 1 秒（Vitest + jsdom）。
 
-測試有兩個接縫。後端是 HTTP API：pytest 對 FastAPI app 送真正的 HTTP 請求，每個測試用一個新的、已 seed 的 SQLite，只檢查用戶端看得到的東西（狀態碼、回應內容、cookie），不查資料表、不呼叫內部函式。測試檔在 `tests/`，涵蓋：完整流程、號碼分配（從 1 開始、999 之後回到 1、跳過還在用的號碼、05:00 換日、00:30 仍算前一個 Market day、同時發號不重複、999 個號碼都在用時回 409）、所有不允許的狀態轉換回 409 且 Ticket 不變、四項安全風險（見下方）、Claim 次數限制、登入次數限制、錯誤格式與 422、log 不含祕密、Swagger 與 OpenAPI。
+測試有兩個接縫。後端是 HTTP API：pytest 對 FastAPI app 送真正的 HTTP 請求，每個測試用一個新的、已 seed 的 SQLite，只檢查用戶端看得到的東西（狀態碼、回應內容、cookie），不查資料表、不呼叫內部函式。測試檔在 `tests/`，涵蓋：完整流程、號碼分配（從 1 開始、999 之後回到 1、跳過還在用的號碼、05:00 換日、00:30 仍算前一個 Market day、同時發號不重複、999 個號碼都在用時回 409）、所有不允許的狀態轉換回 409 且 Ticket 不變、四項安全風險（見下方）、Claim 次數限制、登入次數限制、錯誤格式與 422、log 不含祕密、Swagger 與 OpenAPI，以及「評審試用攤」（本機 seed 與 D1 seed 各跑一次：用設定的或印出的密碼登入、發號並走完流程、Map 上有它的 pin、動別人的 Ticket 回 403、密碼不出現在 log）。
 
 前端是整個 App：`frontend/src/test/renderApp.tsx` 在某個網址 render 整個 App（和瀏覽器載入 `index.html` 後一樣），只把 `fetch` 換成預先設定的 API 回應，從畫面上看得到的文字與角色檢查結果，不測個別元件。測試檔在 `frontend/src/` 下的 `*.test.tsx`，涵蓋：首頁、Claim 頁的各種失敗訊息、Board、Vendor 畫面，以及畫面上沒有英文。
 
@@ -201,7 +205,7 @@ SQL injection 有測試（`tests/test_sql_injection.py`）：登入帳號填 `' 
 
 **seed 或模擬**
 
-- Market、Organizer 的設定、Vendor 與帳號、Map 圖與 pin 位置：全部由 `uv run seed` 建立，Market「寧夏夜市（示範）」與 5 個攤位是虛構的示範資料，Map 是一張示範用的 SVG（`/map-demo.svg`），不是真實夜市的配置。
+- Market、Organizer 的設定、Vendor 與帳號、Map 圖與 pin 位置：全部由 `uv run seed` 建立，Market「寧夏夜市（示範）」、5 個示範攤位與「評審試用攤」都是虛構的示範資料，Map 是一張示範用的 SVG（`/map-demo.svg`），不是真實夜市的配置。
 - 測試中的時間由可手動設定的時鐘控制（例如模擬 00:30、05:00 換日）。
 - 本機沒有 Cloudflare，Claim 次數限制與登入次數限制用連線來源位址代替 `CF-Connecting-IP`。
 - 前端的自動化測試只 stub 網路（見「測試結果」），沒有在真的瀏覽器裡跑，也沒有在實體手機上確認過（含 Map、震動與提示音）。
@@ -245,7 +249,7 @@ SQL injection 有測試（`tests/test_sql_injection.py`）：登入帳號填 `' 
 ```sh
 (cd frontend && npm ci && npm run build)          # 產生 frontend/dist
 printf 'READYYET_SECRET_KEY=%s\nREADYYET_SECURE_COOKIES=0\n' "$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')" > .dev.vars
-READYYET_DEMO_PASSWORD=<示範密碼> uv run seed-d1   # 不設定時會隨機產生並印出密碼
+READYYET_DEMO_PASSWORD=<示範密碼> READYYET_REVIEWER_PASSWORD=<評審密碼> uv run seed-d1   # 沒設定的會隨機產生並印出
 uvx --from workers-py pywrangler d1 execute readyyet --local --file seed-d1.sql
 uvx --from workers-py pywrangler dev               # http://localhost:8787
 ```
@@ -284,7 +288,7 @@ uvx --from workers-py pywrangler dev               # http://localhost:8787
 npx wrangler login
 npx wrangler d1 create readyyet          # 把印出的 database_id 填進 wrangler.jsonc 的 DB binding
 python3 -c 'import secrets;print(secrets.token_urlsafe(32))' | uvx --from workers-py pywrangler secret put READYYET_SECRET_KEY
-READYYET_DEMO_PASSWORD=<示範密碼> uv run seed-d1
+READYYET_DEMO_PASSWORD=<示範密碼> READYYET_REVIEWER_PASSWORD=<評審密碼> uv run seed-d1
 uvx --from workers-py pywrangler d1 execute readyyet --remote --file seed-d1.sql
 (cd frontend && npm ci && npm run build)
 uvx --from workers-py pywrangler deploy
