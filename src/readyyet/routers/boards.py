@@ -70,8 +70,8 @@ def _board_ticket(row: Row) -> BoardTicket:
     "`ry_board_<market_id>`; later Claims there use the same Board. Claiming a Ticket "
     "already on this Board succeeds and changes nothing. 404 for an unknown code; 409 "
     "`already_claimed` if another Board holds it, `ticket_closed` if it was Cancelled. 429 `too_many_claims` after "
-    f"{claim_limit.LIMIT} unknown codes from one client address within "
-    f"{int(claim_limit.WINDOW.total_seconds() // 60)} minutes.",
+    f"{claim_limit.CLAIMS.threshold} unknown codes from one client address within "
+    f"{int(claim_limit.CLAIMS.window.total_seconds() // 60)} minutes.",
     responses=error_responses(404, 409, 429),
 )
 async def claim(
@@ -82,12 +82,12 @@ async def claim(
     clock: Annotated[Clock, Depends(get_clock)],
 ) -> ClaimOut:
     now = clock.now()
-    await claim_limit.check(request, store, now)
+    await claim_limit.CLAIMS.check(request, store, now)
     try:
         claimed = await claims.claim(request, response, store, body.code, now)
     except ApiError as error:
         if error.error.code == "unknown_code":
-            await claim_limit.record_failure(request, store, now)
+            await claim_limit.CLAIMS.record_failure(request, store, now)
         raise
     return ClaimOut(market_id=claimed.board.market_id, ticket_id=claimed.ticket_id)
 

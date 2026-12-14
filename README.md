@@ -145,7 +145,7 @@ SQL injection 有測試（`tests/test_sql_injection.py`）：登入帳號填 `' 
 - **超過之後連正確的 code 也回 429**，直到這個 10 分鐘時段結束。這是刻意的：如果正確的 code 仍放行，猜的人就能一直猜下去（每猜中一次就知道 code 是真的）。代價是：共用同一個位址的 Customer 中若有人在猜，其他人在該時段剩下的時間裡也會被擋，只能請 Vendor 喊號或稍後再 Claim。
 - **檢查與計數不是同一個步驟**（不是原子操作）：先讀目前次數、Claim 失敗後再記一次，大量同時送出時可能略超過 10 次。
 - **位址**：只有在 `READYYET_BEHIND_CLOUDFLARE=1`（Worker 一律開啟）時才採用 Cloudflare 的 `CF-Connecting-IP` header（Cloudflare 會覆寫用戶端自己送的值）；否則用連線來源位址，用戶端自己送的 `CF-Connecting-IP` 一律忽略，所以本機偽造這個 header 也繞不過限制（`test_a_made_up_cloudflare_header_does_not_escape_the_limit_locally`）。資料庫只存位址的雜湊。
-- 次數存在 `claim_attempts` 資料表，所以在 D1 上也能用，不需要其他服務。
+- 次數存在 `failed_attempts` 資料表，所以在 D1 上也能用，不需要其他服務。
 
 （10 次 / 10 分鐘是自訂的門檻，沒有實際流量資料支持：假設。）
 
