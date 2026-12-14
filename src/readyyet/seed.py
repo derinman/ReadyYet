@@ -2,6 +2,10 @@
 
 Demo passwords come from the caller (the CLI reads READYYET_DEMO_PASSWORD) or
 are generated here and returned so the CLI can print them. None are committed.
+
+The reviewer Vendor is a sixth Vendor for hiring reviewers, kept apart from the
+demo Vendors: its password is its own (the CLI reads READYYET_REVIEWER_PASSWORD)
+and is never the demo password.
 """
 
 import secrets
@@ -27,6 +31,8 @@ DEMO_VENDORS = [
     ("珍珠奶茶", "bubbletea", 0.65, 0.70),
 ]
 
+REVIEWER_VENDOR = ("評審試用攤", "reviewer", 0.85, 0.70)
+
 
 @dataclass(frozen=True)
 class SeededVendor:
@@ -43,18 +49,25 @@ class SeedResult:
 
 
 async def seed_demo(
-    db: Database, *, password: str | None = None, iterations: int | None = None
+    db: Database,
+    *,
+    password: str | None = None,
+    reviewer_password: str | None = None,
+    iterations: int | None = None,
 ) -> SeedResult:
-    """Reset the database and fill it with the demo Market and Vendors.
+    """Reset the database and fill it with the demo Market, its Vendors and,
+    last, the reviewer Vendor.
 
-    With `password`, every Vendor gets it; otherwise each gets a random one.
+    With `password`, every demo Vendor gets it; otherwise each gets a random one.
+    The reviewer Vendor gets `reviewer_password`, or else a random one.
     """
     store = Store(db)
     await store.reset_schema()
     market_id = await store.add_market(**DEMO_MARKET)
     vendors = []
-    for display_name, login, pin_x, pin_y in DEMO_VENDORS:
-        vendor_password = password or secrets.token_urlsafe(9)
+    for display_name, login, pin_x, pin_y in [*DEMO_VENDORS, REVIEWER_VENDOR]:
+        given = reviewer_password if login == REVIEWER_VENDOR[1] else password
+        vendor_password = given or secrets.token_urlsafe(9)
         kwargs = {"iterations": iterations} if iterations else {}
         vendor_id = await store.add_vendor(
             market_id=market_id,
@@ -74,9 +87,16 @@ class SeedSql:
     vendors: list[SeededVendor]
 
 
-async def seed_sql(*, password: str | None = None, iterations: int | None = None) -> SeedSql:
+async def seed_sql(
+    *,
+    password: str | None = None,
+    reviewer_password: str | None = None,
+    iterations: int | None = None,
+) -> SeedSql:
     """The same seed as `seed_demo`, as a SQL file for `wrangler d1 execute --file`.
     It drops and recreates every table first."""
     recorder = SqlFileDatabase()
-    result = await seed_demo(recorder, password=password, iterations=iterations)
+    result = await seed_demo(
+        recorder, password=password, reviewer_password=reviewer_password, iterations=iterations
+    )
     return SeedSql(sql=recorder.sql, vendors=result.vendors)
