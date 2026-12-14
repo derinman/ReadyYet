@@ -202,6 +202,15 @@ test("C AI 使用與資安紀錄 opens with the security diagram, described in C
   expect(first.getAttribute("src")).toBe("/diagrams/security.svg");
 });
 
+test("C AI 使用與資安紀錄 sends the rate-limit trade-off to the rate-limits page on GitHub", () => {
+  renderApp("/");
+  const record = within(screen.getByRole("region", { name: "C AI 使用與資安紀錄" }));
+  expect(record.getByRole("link", { name: "次數限制" }).getAttribute("href")).toBe(
+    "https://github.com/derinman/ReadyYet/blob/main/docs/rate-limits.md",
+  );
+  expect(record.queryByText(/README 寫明這個限制的取捨/)).toBeNull();
+});
+
 // Everything a reviewer can perceive on "/": the visible text, the tab title,
 // and the alt, aria-label and title attributes (image descriptions, accessible
 // names, tooltips). Other attributes (class, href, data-*) are not read.
