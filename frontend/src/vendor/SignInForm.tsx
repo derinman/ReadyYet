@@ -31,7 +31,7 @@ export default function SignInForm({ onSignedIn }: { onSignedIn: (vendor: Vendor
 
   return (
     <form onSubmit={submit} noValidate className="mx-auto flex w-full max-w-sm flex-col gap-4">
-      <h1 className="text-2xl font-bold">Vendor 登入</h1>
+      <h1 className="text-2xl font-bold">攤商登入</h1>
       <Field
         label="帳號"
         value={login}
