@@ -90,3 +90,12 @@ test.each([
   renderApp("/");
   expect(headingsIn(deliverable(section))).toEqual(documentHeadings(markdown));
 });
+
+test("A 產品提案 has no 〔…〕 placeholder and no example.com link left", () => {
+  renderApp("/");
+  const proposal = deliverable("A 產品提案");
+  expect(proposal.textContent).not.toMatch(/[〔〕]/);
+  for (const link of within(proposal).getAllByRole("link")) {
+    expect(link.getAttribute("href")).not.toMatch(/example\.com/);
+  }
+});
