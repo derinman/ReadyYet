@@ -46,3 +46,33 @@ export function findLatinLetters(root: Element = document.body): string[] {
   }
   return found;
 }
+
+// The softer rule for the landing page at "/" (RY_23): body text may use
+// Latin letters, but headings, buttons and link labels must be Chinese.
+//
+//   expect(findLatinLettersInLabels()).toEqual([]);
+//
+// On top of ALLOWED_LATIN, a label may say "AI", and a heading may start with
+// its deliverable letter A–D ("A 產品提案"). Returns each offending label.
+
+const LABEL_ALLOWED_LATIN = [...ALLOWED_LATIN, "AI"];
+const LABEL_SELECTOR = "h1, h2, h3, h4, h5, h6, button, a, [role='button']";
+
+function labelHasLatinLetter(element: Element): boolean {
+  let rest = element.getAttribute("aria-label") ?? element.textContent ?? "";
+  rest = rest.trim();
+  if (/^H[1-6]$/.test(element.tagName)) rest = rest.replace(/^[A-D]\s/, "");
+  for (const allowed of LABEL_ALLOWED_LATIN) rest = rest.split(allowed).join("");
+  return /[A-Za-z]/.test(rest);
+}
+
+export function findLatinLettersInLabels(root: Element = document.body): string[] {
+  const found: string[] = [];
+  if (hasLatinLetter(document.title)) found.push(`<title>: ${document.title}`);
+  for (const element of root.querySelectorAll(LABEL_SELECTOR)) {
+    if (labelHasLatinLetter(element)) {
+      found.push(`${element.tagName.toLowerCase()}: ${element.textContent?.trim()}`);
+    }
+  }
+  return found;
+}
