@@ -17,6 +17,7 @@ python_modules/
 .venv-workers/
 pylock.toml
 seed-d1.sql
+reviewer.sql
 
 # Stills for the demo video (uv run --group stills stills)
 /stills/
